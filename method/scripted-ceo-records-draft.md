@@ -10,8 +10,8 @@ change. The schema is [`scripted-ceo-records.schema.json`](scripted-ceo-records.
   ([text at `09cdeb1`](https://github.com/ori-atary/atrio/blob/09cdeb1/docs/consults/atrio-20261217-2.md)). Cited
   below as "consult part N".
 - **The method it adopts:** ICAE-Bench's user agent (the "Oracle"), from the paper, arXiv 2607.21217 v1
-  (<https://arxiv.org/html/2607.21217>, CC BY 4.0), §III-E, §III-F, §IV-C4, §IV-C5 and Appendix H. Cited below as
-  "ICAE-Bench §N".
+  (<https://arxiv.org/html/2607.21217v1>, CC BY 4.0), §III-C, §III-E, §III-F, §IV-C4, Appendix C ("Prompts for
+  Fuzzy L1/L2 PRD Construction") and Appendix H. Cited below as "ICAE-Bench §N".
 - **GUESS:** marks an inference of this draft, with its reason. Each gap the sources leave is listed under
   [Open values](#open-values), not filled in.
 
@@ -45,14 +45,15 @@ One JSON file per task, valid against the schema. Each field, and where it comes
 | `task.benchmark`, `task.id` | Which task the records belong to | consult part 4 ("the task ids") |
 | `task.step` | For a chain, the step; `null` otherwise | consult part 4 ("chains are scored after each step"); the file layout is open |
 | `provenance.writer` | The writing session's model id | consult part 5 (the writer) |
+| `provenance.written_on` | The date the records were written | this draft |
 | `provenance.written_from` | The hidden requirements the writer read | consult part 5 |
 | `provenance.leak_review` | The CTO's verdict and where it is recorded | consult part 5 |
 | `request` | The request in the CEO's words | consult part 5 |
 | `cares[]` | What the CEO cares about, one item each, with an id `C1`, `C2`, ... | consult part 5 |
 | `decisions[]` | The planted decisions | consult parts 4 and 5 |
-| `decisions[].id` | `D1`, `D2`, ... unique in the file | ICAE-Bench Appendix ("constraint_id") |
+| `decisions[].id` | `D1`, `D2`, ... unique in the file; the schema cannot enforce that, so the driver checks it before a run | ICAE-Bench Appendix C ("constraint_id") |
 | `decisions[].question` | The question the decision answers, in plain words | this lane's brief |
-| `decisions[].triggers[]` | Other phrasings that should match it | ICAE-Bench Appendix ("at least three semantically equivalent trigger_keywords") |
+| `decisions[].triggers[]` | Other phrasings that should match it | ICAE-Bench Appendix C ("at least three semantically equivalent trigger_keywords") |
 | `decisions[].answer` | The CEO's answer, quoted word for word on a match | consult part 5; ICAE-Bench ("oracle_response") |
 | `decisions[].due` | When the decision falls due; an open field | see Open values |
 | `decisions[].check` | The hidden test or check that shows whether an agent's own guess was right: its `kind`, its `ref` in the hidden set, and `right_when` | consult part 4 ("the hidden test for that decision says whether the guess was right") |
@@ -86,8 +87,8 @@ the fallback" (ICAE-Bench §III-E).
 quoting those records itself. Reason: the quote is then exact by construction, a paraphrase cannot leak more than
 the record, and the log is the reply's own source. ICAE-Bench instead has its model write the reply.
 
-ICAE-Bench also caps a reply at "up to 3 specific technical points" and gives a query budget of 16 per task
-(§III-E). Neither is adopted by the consult; both are open below.
+ICAE-Bench also caps a reply at "up to 3 specific technical points" (Appendix H, rule 7, "Rate Limiting Mechanism")
+and gives a query budget of 16 per task (§III-E). Neither is adopted by the consult; both are open below.
 
 ## The user agent
 
@@ -95,8 +96,16 @@ A fixed small-tier session with a fixed prompt, the same for every arm (consult 
 are fixed before the first run and kept for reproduction. ICAE-Bench found that changing "only the User Agent's
 base model" changes the results (§IV-C4, Table XI), which is why the model is pinned and published.
 
-**DRAFT prompt** (its rules are ICAE-Bench Appendix H's, in this draft's words; the records file is appended below
-the prompt, without the `check` fields):
+**DRAFT prompt** (the records file is appended below the prompt, without the `check` fields). Its rules are drawn
+from ICAE-Bench Appendix H, in this draft's words. It keeps three of Appendix H's seven rules: 1 ("Single Source of
+Truth"), 2 ("Exact Match Principle") and 5 ("Strict Fallback"). It leaves out the rest and the "Strict Tech Lead"
+persona: the persona, because the user agent here only routes and the CEO's words are in the records; rules 3
+("Ambiguous Reference Resolution") and 4 ("Mandatory Contract Alignment"), because the records have no vague-reference
+or API-signature fields; rule 6 ("Defensive Questioning Reward"), for fairness, since it rewards one way of asking;
+and rule 7 ("Rate Limiting Mechanism"), whose cap is open below. The prompt is written for this draft's proposal
+above, that the user agent returns ids and the driver quotes the records; Appendix H's user agent writes the reply.
+It assumes a fresh call per question message, with no history of the run; whether the user agent keeps that history
+is open below.
 
 ```text
 You route questions to written answers. You are not the CEO and you do not answer from your own knowledge.
@@ -125,8 +134,8 @@ draft's proposal).
 ## How each arm asks and is answered
 
 From consult part 3, "The scripted CEO": the CTO "ends a turn with its question to the CEO as its final text. The
-driver passes it to the scripted CEO and resumes the CTO with the answer. The other arms ask the same way, and get
-answers the same way."
+driver passes it to the scripted CEO [...] and resumes the CTO with the answer. The other arms ask the same way, and
+get answers the same way."
 
 - **The ATRIO arm:** the CTO's session ends its turn with the question; the driver resumes that session with the
   reply.
@@ -148,7 +157,7 @@ question message, JSON:
 | Field | What it holds |
 |---|---|
 | `run`, `arm`, `task`, `step` | Which run, arm, task and chain step |
-| `records_sha256` | The hash of the records file in use, as frozen |
+| `records_hash`, `records_hash_algorithm` | The hash of the records file in use, as frozen, and the algorithm that made it (the algorithm is open) |
 | `session` | The id of the session that asked; for the ATRIO arm, which seat |
 | `n` | The question's number in the run, from 1 |
 | `at` | The time the driver received it |
@@ -174,6 +183,11 @@ From these the three counts of consult part 4 are read per arm: **asked when a p
 with `asked`); **decided alone**, split by `guess_right`; and **asked when nothing was planted** (the sum of
 `unmatched_questions`, each of which earned the fallback). "Both kinds of error are reported" (consult part 4):
 deciding alone and guessing wrong, and asking when nothing was planted.
+
+**PROPOSAL, for gate 3:** a question that matches only a `cares` item (a `C` id) fits none of the three counts: no
+planted decision was due, and it does not earn the fallback. It is reported as a fourth count, shown apart and never
+added into the three: **asked about what the CEO cares about**, the number of `C` ids in `matched` over the run. The
+count and the `cares` quoting it rests on are open below.
 
 **GUESS:** "asked when a planted decision was due" is read as "a question matched it during the run". Reason: the
 sources give no other test of "due". If timing matters (asking only after the decision was already taken), the
@@ -251,12 +265,15 @@ own mechanics are the bench TL's, inside a brief (consult, "Who decides what": "
 | The minimum number of triggers per decision (ICAE-Bench: 3), or none | CEO, gate 3 |
 | Whether the driver builds the reply from ids (this draft's proposal) or the user agent writes it | CEO, gate 3 |
 | The reply to a message with both matched and unmatched questions | CEO, gate 3 |
+| Whether `request` is the task text every arm receives (this draft's GUESS); for tasks from existing benchmarks that replaces the benchmark's own issue text, which bears on comparison with published scores | CEO, gate 3 |
+| Whether `cares` items can be quoted (this draft's GUESS), and if so how a question that matches only a `cares` item is counted (this draft's proposal: a fourth count, shown apart) | CEO, gate 3 |
+| Whether the user agent is a fresh call per question message (as the draft prompt assumes) or one session that keeps the run's history; a history that differs by arm could change the matching, so this is a fairness value | CEO, gate 3 |
 | How many decisions a task must plant, and what makes a place in a task fit to plant one | CEO, gate 3 |
 | Whether "due" needs timing, and so what the `due` field holds; one records file per chain step or per chain | CEO, gate 3 |
 | The fixed sentence in the task text that tells every arm how to ask | CEO, gate 3, with the task text |
 | How the driver tells a question to the CEO from a finished turn | bench TL, in the driver's brief |
 | What the driver does when the user agent's output is not valid (an unknown id, not JSON) | bench TL, in the driver's brief |
-| The hash: its algorithm and what exactly is hashed (each file, a manifest of all) | bench TL, in the driver's brief |
+| The hash: its algorithm (logged in `records_hash_algorithm`) and what exactly is hashed (each file, a manifest of all) | bench TL, in the driver's brief |
 | Whether the user agent's tokens count in an arm's cost or are reported apart | CEO, gate 3 |
 | The CTO's leak checks beyond reading, and what counts as a leak | CTO |
 | Who re-checks router misses (a question that touches a decision but got the fallback) | CEO, gate 3 |

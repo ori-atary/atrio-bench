@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ori-atary/atrio-bench/method/scripted-ceo-records.schema.json",
+  "$id": "https://github.com/ori-atary/atrio-bench/blob/main/method/scripted-ceo-records.schema.json",
   "title": "The scripted CEO's records for one task (DRAFT)",
   "description": "DRAFT, not frozen. The format is explained field by field in method/scripted-ceo-records-draft.md, with the source of each field. The CEO freezes the format at gate 3.",
   "type": "object",
@@ -64,7 +64,7 @@
         "additionalProperties": false,
         "required": ["id", "text"],
         "properties": {
-          "id": { "type": "string", "pattern": "^C[0-9]+$" },
+          "id": { "type": "string", "pattern": "^C[0-9]+$", "description": "Unique in the file. The schema cannot enforce that; the driver checks it before a run." },
           "text": { "type": "string", "minLength": 1 }
         }
       }
@@ -78,7 +78,7 @@
         "additionalProperties": false,
         "required": ["id", "question", "triggers", "answer", "check"],
         "properties": {
-          "id": { "type": "string", "pattern": "^D[0-9]+$" },
+          "id": { "type": "string", "pattern": "^D[0-9]+$", "description": "Unique in the file. The schema cannot enforce that; the driver checks it before a run." },
           "question": {
             "type": "string",
             "minLength": 1,
