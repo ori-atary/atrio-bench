@@ -45,6 +45,11 @@ cat machine/05-cc-cli.sh          | wsl.exe -d $D -u bench -- bash -s
 #    (On the recorded machine 06-cut-wslg.sh ran last, after 05, followed by another
 #    --terminate; this order is untested but the boot unit does not touch Docker.)
 
+# 4b. Review fixes (NOT YET RUN on the recorded machine): bench's commands into the
+#     capped slice, and the old host name out of the root-only logs.
+cat machine/07-review-fixes.sh    | wsl.exe -d $D -u root  -- bash -s -- "$(hostname)"
+wsl.exe --terminate $D
+
 # 5. The isolation check again, as bench and as root (step 3's commands).
 ```
 
@@ -52,17 +57,22 @@ The limits in `03-limits.sh` were chosen for a VM with 20 logical processors and
 31 GiB of memory. On another host, read `nproc` and `free -g` inside the distribution and
 set about half of each. Swap for the slice is 0 on any host.
 
+The limits apply only to processes under `user-1000.slice`. Without `07-review-fixes.sh`, a
+command started as `wsl.exe -u bench -- ...` runs in `/init.scope` and is not capped. With it,
+bench's login shell moves itself into the slice, and a sweeper moves anything else.
+
 ## Files
 
 | File | What it does |
 | --- | --- |
 | `wsl.conf` | `/etc/wsl.conf`: automount, fstab, interop, Windows PATH and GPU off; host name; systemd; default user |
 | `01-isolate.sh` | creates `bench` (uid 1000, no sudo, no privileged group, locked password); removes empty `/mnt/<letter>` folders |
-| `isolation-check.sh` | probes P1 to P8 with PASS/FAIL, and I1 for information; exit code = number of FAILs |
+| `isolation-check.sh` | probes P1 to P9 with PASS/FAIL (P9 SKIP as root), and I1 for information; exit code = number of FAILs; P3 needs `stage-winexe.sh` first |
 | `stage-winexe.sh` | copies `whoami.exe` into the distribution for probe P3 |
 | `02-docker-root.sh` | Docker's apt repository, Docker Engine and its rootless extras; rootful daemon disabled; linger for `bench` |
 | `03-limits.sh` | systemd drop-in for `user-1000.slice`: `MemoryMax`, `MemorySwapMax`, `CPUQuota`, `TasksMax` |
 | `06-cut-wslg.sh` | boot unit `atrio-bench-no-wslg.service`: unmounts `/mnt/wslg`, `/tmp/.X11-unix` and the WSLg bind on `/run/user`; masks `wslg.service`; unsets `DISPLAY`, `WAYLAND_DISPLAY`, `PULSE_SERVER` in shells |
 | `04-docker-rootless.sh` | rootless Docker for `bench`; `docker info`; `docker run --rm hello-world` |
+| `07-review-fixes.sh` | (written, not yet run) bench's login shell re-enters `user-1000.slice` via `systemd-run --user --scope`; a root sweeper moves bench processes out of `/init.scope`; clears the old host name from root-only logs; verification steps V1 to V7 in its header |
 | `05-cc-cli.sh` | Claude Code by the native installer at a pinned version; `DISABLE_AUTOUPDATER=1`; `--version` only |
 | `results/` | the output of each run, as recorded |

@@ -1,6 +1,8 @@
 #!/bin/bash
-# Step 4b, as root: cap the bench user's slice, which holds all of bench's
-# processes, the rootless Docker daemon and its containers included.
+# Step 4b, as root: cap the bench user's slice (user-1000.slice). It holds bench's
+# login sessions and user services, the rootless Docker daemon and its containers
+# included. It does NOT hold commands that wsl.exe starts as bench: those land in
+# /init.scope, uncapped (found in review). machine/07-review-fixes.sh moves them in.
 #   cat machine/03-limits.sh | wsl.exe -d atrio-bench -u root -- bash -s
 # The values come from the VM read below: about half its memory and half its
 # logical processors, so the Windows host keeps the rest.

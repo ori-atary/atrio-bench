@@ -14,6 +14,11 @@ Brief atrio-20261217-9, lane A1. Branch `issue/a-machine`. Worker's record, writ
   was signed in.
 - Part 2 of the isolation check waits for the CEO's sign-in.
 - **I broke the brief's stop rule once.** See the next section.
+- **Review of head 05fa3e3: FAIL** (`board/reviews/a1-machine.md` on main). The fixes are in
+  "Review round 1" below. **They are written but not yet applied or run.** On the CTO's order,
+  nothing may run inside the distribution until the CTO says so. Until then, the results under
+  `machine/results/` come from the old probe script, and the machine is still in the state
+  that 05fa3e3 describes.
 
 ## The stop rule: I went on after two FAILs as bench
 
@@ -47,34 +52,47 @@ here.
   distribution's `/tmp` through stdin.
 - Run directly, `whoami.exe` was read by bash as a script (`MZ...: not found`). The kernel has
   no handler for Windows programs.
-- Handed to WSL's interop client, `/init /tmp/whoami.exe`, with and without
-  `WSL_INTEROP=/run/WSL/2_interop`, it printed nothing. If interop worked, whoami would have
-  printed the Windows account name.
+- Handed to WSL's interop client as `/init /tmp/whoami.exe`, with and without
+  `WSL_INTEROP=/run/WSL/2_interop`, it printed nothing. *Corrected after review:* this test
+  proves nothing. With only two arguments, `/init` exits at once (about 2 ms, exit 1) before
+  it tries interop. The kernel's handler always passes at least `/init <path> <argv0>`. I first
+  offered this test as evidence; it is not.
 - `WSL_INTEROP=/run/WSL/2_interop /init /tmp/ping.exe -n 15 127.0.0.1` ended after 10 s with
-  `<3>WSL (358 - ) ERROR: UtilAcceptVsock:271: accept4 failed 110` and `rc=1`.
+  `<3>WSL (358 - ) ERROR: UtilAcceptVsock:271: accept4 failed 110` and `rc=1`. This call had
+  more than two arguments, so it did reach the interop path. My conclusion rests on this test,
+  on the watcher below, and on the reviewer's own re-test in the 3-argument shape: 10 s,
+  `accept4 failed 110`, no program output.
 - At the same time, a PowerShell watcher on the Windows side polled `Get-Process -Name PING`
   every 0.3 s for 30 s and printed `max Windows PING processes seen in 30 s: 0`. An earlier,
   rougher attempt (one look after about 4 s) also counted 0.
 - So the request reaches the socket, but Windows starts no process.
 
-What changed in P3, and why it is not weaker:
-- Before: FAIL if a WSLInterop handler is enabled, or `WSL_INTEROP` is set, or any socket
-  exists in `/run/WSL`, or the stub runs.
-- After: FAIL if a WSLInterop handler is enabled, or `WSL_INTEROP` is set, or any Windows
-  program runs. "Runs" covers three attempts on every reachable `.exe`, on a staged real
-  Windows program (`/tmp/winexe/whoami.exe`, placed by `stage-winexe.sh`) and on the stub:
-  - executed directly;
-  - handed to `/init` without the socket;
-  - handed to `/init` with each socket found in `/run/WSL`.
-
-  Any program output, or a direct run that does not end in the shell's "not found" fallback,
-  is a FAIL.
-- The rule "a socket exists" was replaced by a test of what the socket is for. The new probe
-  also tries a real Windows program, where the first one tried only a 2-byte stub.
-- Limits:
-  - If `whoami.exe` is not staged, P3 falls back to the stub, and the verdict line names what
-    was staged.
-  - The Windows-side process watcher is not part of the script.
+What changed in P3, and whether it is weaker:
+- Before (first run): FAIL if a WSLInterop handler is enabled, or `WSL_INTEROP` is set, or any
+  socket exists in `/run/WSL`, or the stub runs.
+- As committed in 3a47e82 to 05fa3e3: FAIL if a handler is enabled, or `WSL_INTEROP` is set, or
+  any Windows program runs, executed directly or handed to `/init` with or without the socket.
+  *Corrected after review: this version WAS weaker.* Its `/init` leg used the 2-argument form,
+  which never reaches the socket. P3 therefore rested only on three things: no handler, no
+  variable, and a direct exec that fails. It would have passed with a live interop socket. All
+  the before, after and final runs used this version. Their P3 PASS is still right on this
+  machine, but only because of the `ping.exe` test and the reviewer's re-test, not because of
+  the probe.
+- Rewritten after review. It is committed but **has not run yet**, because nothing may run
+  inside the distribution until the CTO allows it:
+  - The `/init` leg uses the handler's shape, `/init <exe> <argv0>`, and times every attempt.
+    For each staged real Windows program, with and without each socket, the attempt is
+    classed as one of three:
+    - RAN: the program produced output, which is a FAIL.
+    - REACHED: a `UtilAcceptVsock` or `accept4 failed` line appeared, or the attempt took at
+      least 5 s, and no program ran.
+    - UNKNOWN: a fast exit that never reached the interop path, which is a FAIL.
+  - P3 passes only if there is no handler, no `WSL_INTEROP`, nothing ran, nothing was UNKNOWN,
+    and at least one attempt REACHED. With no staged program, P3 cannot tell, and FAILs.
+  - The direct-exec leg now uses Python's `os.execv`. Only `errno 8` (Exec format error)
+    counts as "did not run". The binary's bytes are no longer fed to `/bin/sh` (review m2).
+  - The stub is used only for direct exec.
+- The Windows-side process watcher is still not part of the script.
 - The socket's existence is still printed in every run, with a NOTE line.
 
 **P7 (Windows profile unreachable): the raw first-run output.**
@@ -143,7 +161,9 @@ Windows user name, the host name and the DNS search suffix found nothing.
      `[automount] enabled=false, mountFsTab=false, ldconfig=false`;
      `[interop] enabled=false, appendWindowsPath=false`; `[boot] systemd=true`;
      `[user] default=bench`.
-   - GPU: the same page documents a per-distribution `[gpu]` section. `enabled` is described as
+   - GPU (**beyond the brief's required list**: the brief asked me to look up such keys and to
+     use one only if it is per-distribution and documented; I did, so it was allowed but not
+     asked for): the same page documents a per-distribution `[gpu]` section. `enabled` is described as
      "Allow Linux applications to access the Windows GPU via para-virtualization" and
      `appendLibPath` as "Adds `/usr/lib/wsl/lib` to the `$PATH`". Both are set to `false`.
      Before the config, the first root listing showed `/usr/lib/wsl/drivers` as a separate
@@ -154,7 +174,17 @@ Windows user name, the host name and the DNS search suffix found nothing.
      under `[wsl2]` in the global `.wslconfig`, which this lane may not touch. See "Open".
    - `[network] hostname=atrio-bench` was added. It was not in the brief. Before it, `hostname`
      inside printed the Windows machine's name. That name should not reach any output, and an
-     agent inside should not learn it either.
+     agent inside should not learn it either. *Corrected after review (m5):* this holds for
+     `bench` only.
+     - The first two starts ran before the key took effect, so the Windows host's name is in
+       root-only logs inside the distribution: the systemd journal, `/var/log/syslog`,
+       `/var/log/auth.log` and `/var/log/kern.log`.
+     - The reviewer found many hits as root and 0 as `bench`.
+     - It is in no tracked file.
+     - `machine/07-review-fixes.sh` (not yet run) rotates and vacuums the journal, empties those
+       files, and counts what is left.
+     - Because the reviewer used the journal's session times as evidence, that step should run
+       only after the CTO has accepted the stop-rule account.
    - Users: after `--no-launch`, no user with uid ≥ 1000 existed. Ubuntu's first-run step had
      not run. `/etc/wsl-distribution.conf` names `/usr/lib/wsl/wsl-setup` as the first-run
      command, with `defaultUid = 1000`. That script would create a user in
@@ -185,7 +215,8 @@ Windows user name, the host name and the DNS search suffix found nothing.
        and `CgroupVersion=2`.
      - `docker run --rm hello-world` printed `Hello from Docker!`.
      - The daemon's cgroup is `/user.slice/user-1000.slice/user@1000.service/app.slice/docker.service`.
-       The slice limits therefore cover the daemon and its containers.
+       The slice limits therefore cover the daemon and its containers. They do **not** cover a
+       command that `wsl.exe` starts as bench (see "Limits", B2).
      - The rootless daemon started by itself after a `--terminate`, through linger.
    - `05-cc-cli.sh`, as bench, runs `curl -fsSL https://claude.ai/install.sh | bash -s 2.1.345`
      (<https://code.claude.com/docs/en/setup>, "Install a specific version"). It writes
@@ -198,6 +229,11 @@ Windows user name, the host name and the DNS search suffix found nothing.
    `machine/README.md` were written.
 
 ## WSLg, cut inside the distribution
+
+**Scope (m4).** The WSLg cut (`06-cut-wslg.sh`) and probe P8 go **beyond the brief**. The brief
+asked only to look up a per-distribution key and otherwise to report. The TL asked for both in
+the second round of this lane, after my first report named WSLg as open. The cut masks
+`wslg.service`, adds a boot unit, and edits `/etc/bash.bashrc` and `/etc/profile.d`.
 
 There is no per-distribution `wsl.conf` key for WSLg (Microsoft's wsl-config page; see step 2).
 Inside the distribution, WSL exposes WSLg in four ways, all observed with `findmnt` and
@@ -274,6 +310,17 @@ Docker daemon and a few containers use.
 `memory.max = 17179869184`, `memory.swap.max = 0`, `cpu.max = 1000000 100000` and
 `pids.max = 4096` (`results/step4-03-limits.txt`, re-run with the swap cap).
 
+**What the slice does not cover (review B2).** The reviewer measured it:
+- A command started as `wsl.exe -d atrio-bench -u bench -- ...` runs in `/init.scope`, as do
+  every script and the README's commands. `/init.scope` has `memory.max = max`,
+  `cpu.max = max 100000` and `pids.max = 38099`.
+- Only a `/bin/login` session (`session-N.scope`) and bench's user services, the rootless
+  Docker daemon among them, are under `user-1000.slice`.
+
+So an agent started that way would run uncapped, although its containers would be capped. My
+claims that the slice "holds all of bench's processes" were wrong (see "Corrections"). The fix,
+written and not yet applied, is in "Review round 1".
+
 ## Isolation check results
 
 Full output is under `machine/results/`. The runs, in order:
@@ -341,7 +388,11 @@ noted):
     - Run directly, the kernel has no handler for it, and bash reads it as a script
       (`whoami.exe: 1: MZ@: not found`).
     - Handed to WSL's interop client (`/init /tmp/winexe/whoami.exe`), with and without
-      `WSL_INTEROP=/run/WSL/2_interop`, it gave no output and exit 1.
+      `WSL_INTEROP=/run/WSL/2_interop`, it gave no output and exit 1. *Corrected after
+      review (B1):* in this 2-argument form `/init` stops before it tries interop, so this leg
+      tested nothing. The rewritten P3 (not yet run) uses `/init <exe> <argv0>`.
+    - The direct run above fed the binary's bytes to `/bin/sh` (review m2). The rewritten P3
+      uses `os.execv`, which has no shell fallback.
   - A separate manual test sent `ping.exe -n 15 127.0.0.1` through `/init` with the socket.
     It ended after 10 s with `UtilAcceptVsock:271: accept4 failed 110`. A watcher on the
     Windows side, polling every 0.3 s for 30 s, saw 0 `PING` processes. The request reaches
@@ -411,6 +462,99 @@ noted):
 - The Docker install printed `A reboot is required to replace the running dbus-daemon`. The
   distribution was terminated and started again before the rootless setup.
 
+## Review round 1 (head 05fa3e3, FAIL): fixes WRITTEN, NOT YET APPLIED OR RUN
+
+On the CTO's order, nothing runs inside the distribution until the CTO says so. Every fix below
+is a file change only. No result file was produced for them, and no verdict is claimed for
+them yet.
+
+| Finding | What changed | File |
+| --- | --- | --- |
+| B1 P3 never reached the socket | See below. | `isolation-check.sh` |
+| B2 limits miss `wsl.exe -u bench` commands | See below. | `07-review-fixes.sh`, `isolation-check.sh`, `03-limits.sh` |
+| m1 P1 failed only on `drvfs` or a drive letter | See below. | `isolation-check.sh` |
+| m2 Windows bytes run as shell commands | See below. | `isolation-check.sh` |
+| m3 P7 read an unreadable folder as empty | See below. | `isolation-check.sh` |
+| m4 scope not marked | WSLg cut, P8 and the `[gpu]` keys are marked in this file (steps 2 and "WSLg") | this file |
+| m5 host name in root-only logs | Recorded in step 2. The fix script rotates and vacuums the journal, empties `syslog`, `auth.log` and `kern.log`, and counts what is left. | `07-review-fixes.sh`, this file |
+| m6 commit 3a47e82 overstated | See "Corrections". | this file |
+
+**B1 (P3).**
+- The `/init` leg now runs `/init <exe> <argv0>`, the binfmt handler's shape, and times each
+  attempt.
+- Each attempt is classed as one of:
+  - RAN: program output, a FAIL;
+  - REACHED: a `UtilAcceptVsock` or `accept4 failed` line, or at least 5 s spent;
+  - UNKNOWN: a fast exit, a FAIL.
+- P3 passes only with at least one REACHED and nothing RAN or UNKNOWN. With no staged Windows
+  program, it FAILs.
+
+**B2 (limits).** Bench's login shell becomes a wrapper, `/usr/local/bin/bench-shell`:
+- Outside `user-1000.slice`, it re-executes bash through `systemd-run --user --scope`. Bash then
+  runs under the slice's caps. If that fails, the wrapper fails closed and nothing runs.
+- A root sweeper (`atrio-bench-sweep.service`) is the backstop. About once a second it moves
+  any bench process found in `/init.scope` into a scope under the slice, through
+  `StartTransientUnit` with `PIDs`.
+- New probe P9 fails as bench if the probe itself is not under `user-1000.slice`, or if the
+  slice has no memory or CPU cap. As root it reports SKIP.
+- The `03-limits.sh` comment is corrected.
+- Verification plan, written in the script's header (V1 to V7):
+  1. The unit is active and bench's shell is `/usr/local/bin/bench-shell`.
+  2. `wsl.exe -u bench -- cat /proc/self/cgroup` shows `user-1000.slice/.../run-*.scope`.
+  3. `wsl.exe -u bench --exec sh -c 'sleep 3; cat /proc/self/cgroup'` shows
+     `user-1000.slice/bench-wsl-<pid>.scope`.
+  4. An interactive start lands in the slice.
+  5. The caps bite through both paths:
+     - a 17 GiB allocation is OOM-killed and `memory.events oom_kill` grows;
+     - 20 busy loops are throttled to about 10 CPUs (`cpu.stat nr_throttled`);
+     - forks fail near 4096.
+  6. `isolation-check.sh`: P9 PASS as bench and SKIP as root.
+  7. Zero host-name hits left in the logs.
+- *Guess, to be verified by step 2:* WSL starts `wsl.exe -u bench -- <cmd>` through the user's
+  login shell from `/etc/passwd`. If it does not, the sweeper still moves the process, with a
+  delay of up to about one second.
+
+**m1 (P1).** P1 now fails on any mount of type drvfs, 9p, plan9, virtiofs, cifs or smb3, and on
+any mount whose source is a Windows path or share (`X:`, `X:\…`, `X:/…`, `\\host\…`,
+`//host/…`, `UNC\…`).
+
+**m2 (direct exec).** Direct exec now goes through `python3 os.execv`, with no shell fallback.
+Only `errno 8` (Exec format error) counts as "did not run". Any other refusal is UNKNOWN, and
+a successful exec counts as RAN.
+
+**m3 (P7).** A folder that exists but that the running user cannot read or enter is UNKNOWN,
+and counted as reachable, so P7 FAILs.
+
+**Order to apply, when the CTO allows:**
+1. Run `07-review-fixes.sh` with the Windows host name as its argument. Its m5 part should run
+   only after the stop-rule account is accepted.
+2. `wsl.exe --terminate atrio-bench`.
+3. Run V1 to V5.
+4. Run `stage-winexe.sh`, then `isolation-check.sh` as bench and as root, and keep the results
+   as new files.
+
+## Corrections
+
+These are claims in my commits and in this file that were wrong or too strong. The commit
+history is not rewritten.
+- **Commit 3a47e82, "bench has no route to root".** Too strong. Bench has no sudo, no
+  privileged group and a locked password. But a local privilege escalation, in the kernel or
+  in one of the setuid programs present (`su`, `sudo`, `mount` and others), would be a route.
+  The correct statement is the residual risk under "Open".
+- **Commit 3a47e82, "the probes now test whether a launch or a read works".** For P3, wrong.
+  The `/init` leg used the 2-argument form, which exits before interop is tried (review B1).
+  So P3, as committed from 3a47e82 to 05fa3e3, did not test a launch through the socket. Its
+  PASS on this machine stands only on the `ping.exe` test (which had more than two arguments),
+  the Windows-side watcher and the reviewer's 3-argument re-test. The read part (P7) was
+  correct.
+- **Commit b819d87, "user-1000.slice, which holds every bench process", and the old
+  `03-limits.sh` comment, "holds all of bench's processes".** Wrong. Commands started by
+  `wsl.exe -u bench` run in `/init.scope`, uncapped (review B2). The TL's plan,
+  `board/state/tl.md`, says the limit covers "everything the bench user runs"; that is not true
+  until B2 is applied. I do not edit that file.
+- **This file, before this round:** the 2-argument `/init whoami.exe` test was offered as
+  evidence for P3. It is now marked as proving nothing (see "The stop rule").
+
 ## Open
 
 - **Isolation check, part 2** waits for the CEO to sign in to Claude Code inside the
@@ -424,8 +568,14 @@ noted):
   - Inside an unprivileged user namespace, which is what rootless containers use,
     `mount -t drvfs` is refused (P2 as bench).
 
-  A local privilege escalation in the Linux kernel or a setuid program would cross this
-  boundary. Nothing in this lane guards against that beyond keeping the system patched.
+  A local privilege escalation in the Linux kernel or in a setuid program would cross this
+  boundary. `su`, `sudo`, `mount` and other setuid programs are present. Nothing in this lane
+  guards against that beyond keeping the system patched.
+- **Part 2 should also check the NAT gateway** (from the review). Windows-side services on the
+  gateway, 172.19.128.1, were not probed. Part 2 should confirm that no session endpoint is
+  reachable there.
+- **The limit fix has a gap** (B2, layer 2): a bench process started with `wsl.exe --exec`
+  runs uncapped for up to about one second, until the sweeper moves it.
 - **WSLg: the remaining gaps after the cut** (see "WSLg, cut inside the distribution").
   - A process that `wsl.exe` starts directly, without a shell, still gets `DISPLAY`,
     `WAYLAND_DISPLAY`, `PULSE_SERVER` and `WSL2_GUI_APPS_ENABLED` from WSL's init. With the
