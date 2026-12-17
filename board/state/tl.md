@@ -74,6 +74,17 @@ never written by the TL or its agents to a file, a message or a log, and never e
 Measured at `bf4d5fb`: **144.0M** (ceiling 187.5M). Phases A to C by part: `board/reports/checkpoint-a-to-c.md`.
 D1: 12.8M (build 4.1M, review 2.9M, fix round 5.8M) against an 8M guess. The TL's own window: 20.2M so far.
 
-**Revised forecast for the rest of D-a (a GUESS, scaled by D1's 1.6x):** D2 about 10M, D3 about 14M, the dry run
-about 2M, the TL's window about 5M: about 31M, ending near 175M, past the 170M line and under the ceiling with about
-12M to spare. A second overrun of D1's size would reach the ceiling, so each lane's cost is reported at its merge.
+**D2 (measured at its review, total 157.1M):** build 7.5M, review 2.3M: 9.8M, past its 9M line (run on the CTO's
+word, `cto/9`). The review FAILed it on one blocking finding (processes the agent starts run on into the next step)
+and five minors (`board/reviews/d2-chainswe.md`).
+
+**Re-guess against the ceiling's margin (30.4M left; every figure a GUESS):**
+
+| Part | Scope | Guess |
+|---|---|---|
+| D2 fix round | the blocking finding and minors 2 to 5 in code; minor 6 recorded | 2M |
+| D2 re-review | the fix only | 1.5M |
+| D3, narrowed | the scripted CEO's user agent (unit-tested); the third arm's `CLAUDE.md`; the ATRIO arm's interface only. The ATRIO roles run headless, their resume and re-boot after compaction wait for ATRIO on Linux (ATRIO's backlog item 48) | 6M |
+| Dry run | one ChainSWE task, the plain arm, the cheapest tier, `--max-budget-usd 1`; after the isolation check passes | 2M |
+| The TL's window | merges, reports | 4M |
+| **Total** | | **15.5M**, ending near 172.6M, about 15M under the ceiling |
