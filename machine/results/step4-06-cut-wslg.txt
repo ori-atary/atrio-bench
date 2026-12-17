@@ -1,0 +1,13 @@
+Created symlink /etc/systemd/system/wslg.service → /dev/null.
+Created symlink /etc/systemd/system/sysinit.target.wants/atrio-bench-no-wslg.service → /etc/systemd/system/atrio-bench-no-wslg.service.
+enabled
+masked
+installed; takes effect at the next start (wsl.exe --terminate atrio-bench)
+
+== after wsl.exe --terminate atrio-bench: unit state, mounts, rootless Docker ==
+active
+masked
+WSLg mounts: 
+active
+
+Hello from Docker!

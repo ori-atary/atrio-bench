@@ -1,13 +1,16 @@
-VM: 20 logical processors, 31 GiB memory (free -g)
+VM: 20 logical processors, 31 GiB memory, 8 GiB swap (free -g)
 [Slice]
 MemoryMax=16G
+MemorySwapMax=0
 CPUQuota=1000%
 TasksMax=4096
 CPUQuotaPerSecUSec=10s
 MemoryMax=17179869184
+MemorySwapMax=0
 TasksMax=4096
 DropInPaths=/usr/lib/systemd/system/user-.slice.d/10-defaults.conf /etc/systemd/system/user-1000.slice.d/50-atrio-bench-limits.conf
 cgroup files:
   memory.max = 17179869184
+  memory.swap.max = 0
   cpu.max = 1000000 100000
   pids.max = 4096

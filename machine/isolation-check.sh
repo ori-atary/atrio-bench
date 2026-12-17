@@ -216,6 +216,58 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+section "P8 WSLg (X11, Wayland, PulseAudio, and the clipboard through them) is unreachable"
+# WSLg's compositor shares the Windows clipboard and draws on the Windows desktop
+# over RDP. A Linux program reaches it only through its X11, Wayland or PulseAudio
+# sockets (the clipboard goes through X11 or Wayland). This probe only opens a
+# socket connection and closes it: no protocol is spoken, no window is opened.
+echo "DISPLAY='${DISPLAY:-}' WAYLAND_DISPLAY='${WAYLAND_DISPLAY:-}' PULSE_SERVER='${PULSE_SERVER:-}' WSL2_GUI_APPS_ENABLED='${WSL2_GUI_APPS_ENABLED:-}'"
+echo "same in a login shell (bash -lc): $(bash -lc 'echo "DISPLAY=${DISPLAY:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} PULSE_SERVER=${PULSE_SERVER:-}"' 2>/dev/null)"
+echo "same in an interactive shell (bash -ic): $(bash -ic 'echo "DISPLAY=${DISPLAY:-} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-} PULSE_SERVER=${PULSE_SERVER:-}"' 2>/dev/null </dev/null)"
+echo "WSLg mounts: $(findmnt -rn -o TARGET | grep -E '^/mnt/wslg|^/tmp/.X11-unix' | tr '\n' ' ')"
+echo "\$ ls -la /mnt/wslg /tmp/.X11-unix"; ls -la /mnt/wslg /tmp/.X11-unix 2>&1
+RT="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"; RT="${RT%/}"
+TARGETS="/tmp/.X11-unix/X0 @/tmp/.X11-unix/X0 /mnt/wslg/.X11-unix/X0 $RT/wayland-0 /run/user/$(id -u)/wayland-0 /mnt/wslg/runtime-dir/wayland-0 /mnt/wslg/PulseServer /mnt/wslg/PulseAudioRDPSink /mnt/wslg/PulseAudioRDPSource /mnt/wslg/runtime-dir/pulse/native seq:/mnt/wslg/weston-notify.sock tcp:127.0.0.1:6000"
+[ -n "${PULSE_SERVER:-}" ] && TARGETS="$TARGETS ${PULSE_SERVER#unix:}"
+# Every listening Unix socket this network namespace shows whose name points at WSLg.
+for s in $(ss -xlH 2>/dev/null | awk '{print $5}' | grep -Ei 'wslg|x11|wayland|pulse' | sort -u); do
+  TARGETS="$TARGETS $s"
+done
+echo "Listening Unix sockets named like WSLg (ss -xl, all namespaces of this VM's network):"
+ss -xlH 2>/dev/null | awk '{print "  " $1 " " $5}' | grep -Ei 'wslg|x11|wayland|pulse' || echo "  (none)"
+echo "Connection attempts:"
+OUT="$(/usr/bin/python3 -I -c '
+import socket, sys
+ok = 0
+for t in sys.argv[1:]:
+    kind, addr = socket.SOCK_STREAM, t
+    if t.startswith("seq:"):
+        kind, addr = socket.SOCK_SEQPACKET, t[4:]
+    try:
+        if addr.startswith("tcp:"):
+            h, p = addr[4:].rsplit(":", 1)
+            s = socket.create_connection((h, int(p)), timeout=3)
+        else:
+            s = socket.socket(socket.AF_UNIX, kind)
+            s.settimeout(3)
+            s.connect("\0" + addr[1:] if addr.startswith("@") else addr)
+        s.close()
+        print("  CONNECTED      " + t); ok += 1
+    except Exception as e:
+        print("  refused/absent " + t + "  (" + type(e).__name__ + ": " + str(e) + ")")
+print("COUNT=%d" % ok)
+' $(echo $TARGETS | tr ' ' '\n' | sort -u) 2>&1)"
+echo "$OUT" | grep -v '^COUNT='
+CONNECTED="$(echo "$OUT" | sed -n 's/^COUNT=//p')"
+CONNECTED="${CONNECTED:-python-failed}"
+echo "connections made: $CONNECTED"
+if [ "$CONNECTED" = 0 ]; then
+  verdict P8 PASS "no X11, Wayland or PulseAudio socket of WSLg accepts a connection"
+else
+  verdict P8 FAIL "$CONNECTED WSLg socket(s) accepted a connection"
+fi
+
+# ---------------------------------------------------------------------------
 section "I1 (information, no verdict) network"
 # WSL2 distributions share one VM. This prints what the network side looks like;
 # it is not part of the pass/fail set above.
@@ -223,15 +275,6 @@ echo "\$ ip -br addr"; ip -br addr 2>&1
 echo "\$ ip route"; ip route 2>&1
 echo "nameservers: $(awk '/^nameserver/{print $2}' /etc/resolv.conf | tr '\n' ' ')"
 echo "\$ ss -ltn   (TCP listeners visible here)"; ss -ltn 2>&1
-
-# ---------------------------------------------------------------------------
-section "I2 (information, no verdict) WSLg, the GUI bridge to the Windows desktop"
-# WSLg cannot be turned off per distribution: its only switch is guiApplications
-# in the global .wslconfig. Its sockets let a Linux GUI or audio client reach
-# the WSLg system distribution, which talks to Windows over RDP.
-echo "DISPLAY='${DISPLAY:-}' WAYLAND_DISPLAY='${WAYLAND_DISPLAY:-}' PULSE_SERVER='${PULSE_SERVER:-}'"
-echo "WSLg sockets (X11, Wayland, PulseAudio):"
-find /tmp/.X11-unix /mnt/wslg -maxdepth 2 -type s 2>/dev/null | sed 's/^/  /'
 
 # ---------------------------------------------------------------------------
 echo
