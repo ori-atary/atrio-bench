@@ -72,7 +72,7 @@ The survey's earlier version of this section, written by the AI assistant, descr
 | **CompactionBench** (method) | Yes: multi-turn sessions on SWE-EVO | Not directly; it uses OpenClaude, a fork derived from Claude Code | No code or data published | Method only |
 | **RigorBench** (method) | No: short process tasks | Not tested | Repo yes, no licence found | Method only |
 
-The roles are the accepted design's ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2 and decision 3). This survey first suggested other roles: Multi-step SWE as the main benchmark, ChainSWE as a cheap pilot, and SWE-Chain added as a main one. Those suggestions went to the CTO as questions ([proposals P1 to P3](../board/proposals/b0-design-proposals.md)); until the CTO answers, the design stands as accepted.
+The roles are the accepted design's ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2 and decision 3). This survey first suggested other roles: Multi-step SWE as the main benchmark, ChainSWE as a cheap pilot, and SWE-Chain added as a main one. Those suggestions went to the CTO as questions ([proposals P1 to P3](../board/proposals/b0-design-proposals.md)); until the CTO answers, the design stands as accepted. Phase B studies, one per benchmark: [ChainSWE](chainswe.md), [SWE-EVO](swe-evo.md).
 
 ### What follows for the design
 
@@ -277,7 +277,7 @@ Its role in the accepted design: none; it is not in the design. Whether to add i
 - The source benchmarks "ship pre-built Docker images". One environment per chain is reset to the chain's base commit ([paper text](https://www.alphaxiv.org/abs/2607.02606.md)).
 - Image names are in the dataset's rows (`docker_image`), not in the card's text (review row 77). An example: `swerebench/sweb.eval.x86_64.jackdewinter_1776_pymarkdown-1246`.
 - The images are linux/amd64 (Docker Hub API; review row 78).
-- Size, measured as compressed amd64 size from the Docker Hub API: 0.45–8.6 GB per image; about 335 GB for the 213 images of the `unique` split (review row 79). Size on disk after a pull is not measured and is usually larger.
+- Size, measured as compressed amd64 size from the Docker Hub API: 0.45–8.6 GB per image; about 335 GB for the 213 images of the `unique` split (review row 79). The three length splits use 249 distinct images, about 398 GB ([chainswe.md](chainswe.md)). Size on disk after a pull is not measured and is usually larger.
 
 ### One run ([PDF](https://arxiv.org/pdf/2607.02606))
 - Hardware: "CPU-only Linux server (x86_64) with 32 cores and 64 GB of RAM", running 4 evaluations in parallel.
