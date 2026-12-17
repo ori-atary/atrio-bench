@@ -18,9 +18,11 @@ This is work in progress. **Nothing in this repository is a result yet.**
 
 ## How the work is done
 
-The board's own records are committed to `main` directly. Every other change is built on its own branch and reaches
-`main` only after a fresh reviewer has passed it. The survey above was committed before this rule applied, which is
-why it is being reviewed now. Errors are corrected in commits that say what was wrong.
+The board's own records are committed to `main` directly. Every other change is built on its own branch and is
+merged into `main` only after a fresh reviewer has passed it. This is the repository's own working rule, not a
+setting GitHub enforces; each reviewer's verdict is recorded under `board/reviews/`. The survey above was committed
+before this rule applied, which is why it is being reviewed now. Errors will be corrected in commits that say what
+was wrong.
 
 ## Licence
 
