@@ -134,3 +134,12 @@
 - No personal data, machine path or secret in the diff.
 - No whitespace errors (`git diff --check`).
 - Both commit messages are written for an outside reader: what changed, why, and the test count.
+
+## Minor folded (the bench TL, 2026-12-17)
+
+N1 was folded at `656739d` by a fresh agent: the process check now fails closed. If it cannot read process status
+(process 1's status is the test), or reports an error, or prints anything but process ids, the step cannot be
+verified and the chain stops with no patch. The TL read the diff `607950d..656739d` and ran the tests (100, all
+pass). N2, N3 and N4 are recorded as open in `board/lanes/d2-chainswe.md`, to be fixed before any run is scored, on
+the CTO's word (`atrio-20261217-9/cto/12`). Merged on this verdict, with the first review's record
+(`d2-chainswe.md`, FAIL, fixed).
