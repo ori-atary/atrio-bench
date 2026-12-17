@@ -65,14 +65,14 @@ The survey's earlier version of this section, written by the AI assistant, descr
 | Benchmark | Long multi-step work? | Runs Claude Code? | Ready to run? | Role in the accepted design |
 |---|---|---|---|---|
 | **Multi-step SWE** | Yes: 5–15 steps per task, each on the agent's own code | Yes: built-in Harbor agent `claude-code` | Yes: public repo, MIT | Added, for chains |
-| **SWE-Chain** (not the same as ChainSWE) | Yes: up to 17 release steps, hours per chain | Yes, natively: installed and run in the container ([code](https://github.com/CUHK-ARISE/SWE-Chain)) | Yes: public repo, Apache-2.0 | Not in the design (a question to the CTO, P2) |
+| **SWE-Chain** (not the same as ChainSWE) | Yes: up to 17 release steps, hours per chain | Yes, natively: installed and run in the container ([code](https://github.com/CUHK-ARISE/SWE-Chain)) | Yes: public repo, Apache-2.0 | Not added: its per-chain cost is beyond this epic; on the later list (the CTO's answer to P2) |
 | **ChainSWE** | Partly: 3–5 bugs in sequence | Not natively (fixed SWE-Edit scaffold); its scorer takes any agent's patches | Data yes (MIT); harness `C-lister/SWE-Edit`, MIT | Main benchmark |
-| **SWE-EVO** | No: one release jump per task | Not natively (OpenHands and SWE-agent); its scorer takes a patch per instance | Repo yes (MIT); HF data with conflicting licence tags | With ChainSWE, if its runner takes another agent (a question to the CTO, P3) |
+| **SWE-EVO** | No: one release jump per task | Not natively (OpenHands and SWE-agent); its scorer takes a patch per instance | Repo yes (MIT); HF data with conflicting licence tags | Secondary, with ChainSWE: the design's condition is met through a scorer adapter (the CTO's answer to P3) |
 | **ICAE-Bench** | A different skill: build from a fuzzy spec and ask questions | Yes: the default runner, on the host | Repo yes; no LICENSE file found | Added: the scripted CEO's method, and abstention |
 | **CompactionBench** (method) | Yes: multi-turn sessions on SWE-EVO | Not directly; it uses OpenClaude, a fork derived from Claude Code | No code or data published | Method only |
 | **RigorBench** (method) | No: short process tasks | Not tested | Repo yes, no licence found | Method only |
 
-The roles are the accepted design's ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2 and decision 3). This survey first suggested other roles: Multi-step SWE as the main benchmark, ChainSWE as a cheap pilot, and SWE-Chain added as a main one. Those suggestions went to the CTO as questions ([proposals P1 to P3](../board/proposals/b0-design-proposals.md)); until the CTO answers, the design stands as accepted. Phase B studies, one per benchmark: [ChainSWE](chainswe.md), [SWE-EVO](swe-evo.md).
+The roles are the accepted design's ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2 and decision 3). This survey first suggested other roles: Multi-step SWE as the main benchmark, ChainSWE as a cheap pilot, and SWE-Chain added as a main one. Those suggestions went to the CTO as questions, and the CTO has answered them ([proposals file](../board/proposals/b0-design-proposals.md), "The CTO's answers", `atrio-20261217-9/cto/4`): ChainSWE stays the main benchmark, and its wrapper for an outside agent is the driver's work in phase D (P1); SWE-Chain is not added, because its per-chain cost is beyond this epic, and it goes on the later list (P2); SWE-EVO's condition is met through a scorer adapter, and it stays secondary (P3). The design stands as accepted. Phase B studies, one per benchmark: [ChainSWE](chainswe.md), [SWE-EVO](swe-evo.md).
 
 ### What follows for the design
 
@@ -86,12 +86,12 @@ The roles are the accepted design's ([consult `atrio-20261217-2`](https://github
    - SWE-Chain reports average tokens per chain of 61.1M–350.7M across its 9 agent-and-model setups ([paper](https://arxiv.org/pdf/2605.14415), Table 5: "Average … token usage … per chain").
    - Single chains are not reported and can be higher.
    - The accepted design sets no tight token cap inside a run; figures like these help size the safety stop, which is set after the smoke run, and the token grant.
-4. **Every benchmark's tasks here are Linux containers.** Harbor itself supports Windows task containers (`environment.os = "windows"`, [Harbor docs at `576dc04`](https://github.com/harbor-framework/harbor/blob/576dc04/docs-mintlify/tasks/windows-tasks.mdx)), but no task here uses them (review row 7). The accepted design reports the runs as Linux runs, in containers on a Windows 11 host.
+4. **Every benchmark's tasks here are Linux containers.** Harbor itself supports Windows task containers (`environment.os`, `"linux" | "windows"`, default `"linux"`: "Target operating system for the task container", [Harbor's task configuration docs at `576dc04`](https://github.com/harbor-framework/harbor/blob/576dc04/docs-mintlify/tasks/configuration.mdx), lines 177–178), but no task here uses them (review row 7). The accepted design reports the runs as Linux runs, in containers on a Windows 11 host.
 5. **Headless runs need ATRIO to run without a person at the keyboard.**
    - SWE-Chain says "we invoke all agents in headless mode" ([paper](https://arxiv.org/html/2605.14415)). Harbor also runs agents unattended.
    - ATRIO today starts with the person running `/atrio`, which asks questions.
    - In the accepted design, a driver outside ATRIO starts the role sessions headless, and a scripted CEO answers their questions (consult, parts 3 and 5).
-6. **Where ATRIO is installed differs by benchmark** (review, "Licence and runner facts"; [proposal P4](../board/proposals/b0-design-proposals.md)).
+6. **Where ATRIO is installed differs by benchmark** (review, "Licence and runner facts"; [proposal P4](../board/proposals/b0-design-proposals.md): the CTO's answer is that phase D's driver plans both launch shapes, in the container and on the host).
    - Harbor (Multi-step SWE) and SWE-Chain install Claude Code inside the task container. ICAE-Bench runs it on the host and works in the container with `docker exec`. ChainSWE's and SWE-EVO's scorers need only patches.
    - ATRIO installs with `git clone` plus `install.py` and needs Python 3.13+ ([ATRIO README](https://github.com/ori-atary/atrio)).
    - Several benchmarks cut network access during the agent's run:
@@ -237,7 +237,7 @@ Averages per chain from [PDF](https://arxiv.org/pdf/2605.14415) Table 5, "Averag
 - **GUESS:** state carries over only through the repo, which makes this a clean test of whether ATRIO's state files help across sessions.
 
 ### Fit with the design
-Its role in the accepted design: none; it is not in the design. Whether to add it, or rule it out on cost, went to the CTO as a question ([proposal P2](../board/proposals/b0-design-proposals.md)).
+Its role in the accepted design: none; it is not added. Whether to add it went to the CTO as a question, and the CTO's answer is no: its per-chain cost is beyond this epic, and it goes on the later list ([proposal P2](../board/proposals/b0-design-proposals.md), "The CTO's answers").
 
 | Rule | Fit |
 |---|---|
@@ -300,7 +300,7 @@ Its role in the accepted design: none; it is not in the design. Whether to add i
 
 ### Fit with the design
 - Its role in the accepted design: the main benchmark. The consult calls it "the closest to 'persistent roles carry context across steps'" (part 2).
-- Chains are short (3–5 bugs). **GUESS:** too short on their own to show a benefit from persistent roles. This survey therefore first suggested it only as a cheap pilot; that suggestion went to the CTO as a question ([proposal P1](../board/proposals/b0-design-proposals.md)).
+- Chains are short (3–5 bugs). **GUESS:** too short on their own to show a benefit from persistent roles. This survey therefore first suggested it only as a cheap pilot; that suggestion went to the CTO as a question, and the CTO's answer is that ChainSWE stays the main benchmark, with its wrapper for an outside agent as the driver's work in phase D ([proposal P1](../board/proposals/b0-design-proposals.md), "The CTO's answers").
 - It is the cheapest of the six per chain.
 - SEQ versus SEQ+MEM mirrors "carry state forward or not", which suits a handover check.
 
@@ -343,7 +343,7 @@ Its role in the accepted design: none; it is not in the design. Whether to add i
 - Metrics: Resolved Rate, Patch Apply Rate and Fix Rate. The best v6 result is 25%.
 
 ### Fit with the design
-- Its role in the accepted design: with ChainSWE, "if its runner takes another agent". Its generators do not; its scorer takes any patch. Whether that meets the condition went to the CTO as a question ([proposal P3](../board/proposals/b0-design-proposals.md)).
+- Its role in the accepted design: with ChainSWE, "if its runner takes another agent". Its generators do not; its scorer takes any patch. Whether that meets the condition went to the CTO as a question, and the CTO's answer is yes, through a scorer adapter; it stays secondary ([proposal P3](../board/proposals/b0-design-proposals.md), "The CTO's answers").
 - Each task is a large single change, so it tests planning one big change, not persistence across steps.
 - It is also the base CompactionBench builds on (section 8).
 

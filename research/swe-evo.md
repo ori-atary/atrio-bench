@@ -1,11 +1,11 @@
 # SWE-EVO: phase B study
 
-Date: 2026-12-17. Role in the accepted design: with ChainSWE, "SWE-EVO if its runner takes another agent" ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2). Whether its scorer meets that condition went to the CTO as a question ([proposal P3](../board/proposals/b0-design-proposals.md)).
+Date: 2026-12-17. Role in the accepted design: with ChainSWE, "SWE-EVO if its runner takes another agent" ([consult `atrio-20261217-2`](https://github.com/ori-atary/atrio/blob/f56ef36/docs/consults/atrio-20261217-2.md), part 2). Whether its scorer meets that condition went to the CTO as a question, and the CTO's answer is yes: the condition is met through a scorer adapter, and SWE-EVO stays secondary ([proposal P3](../board/proposals/b0-design-proposals.md), "The CTO's answers").
 
 How to read this file: every fact names its source and the commit or version read. "Review row N" is a row of [review B0](../board/reviews/b0-duet-survey.md), which checked the survey claim by claim. **GUESS:** marks an inference, with its reason. Nothing was run: runner facts come from reading code, not from execution. Image sizes are compressed sizes from the registries' APIs, not sizes on disk.
 
 Sources read for this file, beyond the review:
-- Repository: <https://github.com/SWE-EVO/SWE-EVO>, read at `9b83d5a` (the only commit; `bdqnghi/SWE-EVO` serves the same, review row 90).
+- Repository: <https://github.com/SWE-EVO/SWE-EVO>, read at `9b83d5a` (the head of `main` when read; `bdqnghi/SWE-EVO` serves the same, review row 90).
 - Dataset rows: the Hugging Face datasets-server API for `Fsoft-AIC/SWE-EVO` (revision `77310c7`, last modified 2025-12-24), split `test`, read 2026-12-17.
 - Image sizes: the Docker Hub API for the 42 Docker Hub images, and the ghcr.io registry API (each image's manifest, summing its layer sizes; config read for OS and architecture) for the 6 ghcr.io images, read 2026-12-17.
 
@@ -65,7 +65,7 @@ One task is one instance: one release-to-release jump in one repository. On aver
 
 | Need | What the sources say | Source |
 |---|---|---|
-| CPU and memory | Not stated by the paper. The scorer sets no CPU or memory limit on its containers (no `mem_limit`, `nano_cpus` or network setting in `SWE-bench/swebench/harness/` at `9b83d5a`). SWE-bench's own guide asks for "16GB+ RAM" and 8 CPUs for Docker Desktop: SWE-bench's figures, not SWE-EVO's. | `evaluate_instance.py`, harness code; [SWE-bench Docker guide](https://www.swebench.com/SWE-bench/guides/docker_setup/), review row 99 |
+| CPU and memory | Not stated by the paper. The scorer applies no CPU, memory or network limit to its containers: `docker_build.py` creates them (`containers.create`) with none, at `9b83d5a`. (`constants/python.py` sets a `nano_cpus` value for one spec, but nothing passes it to a container.) SWE-bench's own guide asks for "16GB+ RAM" and 8 CPUs for Docker Desktop: SWE-bench's figures, not SWE-EVO's. | `evaluate_instance.py`, harness code; [SWE-bench Docker guide](https://www.swebench.com/SWE-bench/guides/docker_setup/), review row 99 |
 | Disk | The instance's image: 0.81–3.01 GB compressed (above). SWE-bench's guide asks for "at least 120GB free" for its whole harness. Disk per run is not stated. | registry APIs; review row 99 |
 | Network | During generation: "we block internet access" (paper); the model API is still reached. During scoring: the scorer pulls each image, so it needs the registry; whether the tests need the network is not stated. | arXiv v6, review row 10; `evaluate_instance.py` |
 | Wall-clock time | Not reported. The limits: 100 iterations or 100 LLM calls per instance for generation; SWE-agent's defaults of 30 s per command and 1800 s of total command time, which stops the agent at its next step (not overridden in `SWE-agent/config/default.yaml`); 1800 s per instance for scoring. | review row 100; [`SWE-agent/sweagent/tools/tools.py`](https://github.com/SWE-EVO/SWE-EVO/blob/9b83d5a/SWE-agent/sweagent/tools/tools.py); `evaluate_instance.py` |
@@ -79,5 +79,4 @@ Each says what would answer it.
 - **The missing OpenHands evaluation folder.** Only matters if the plain arms are to be checked against the paper's OpenHands numbers; the authors' answer, or OpenHands' upstream `evaluation/` at a matching version.
 - **CPU, memory, disk and wall-clock time per instance.** A measurement of one instance in the benchmark's machine.
 - **Tokens per instance** for each arm. Only a run measures them; the smoke run in the accepted design does.
-- **Whether it meets the design's condition** ("if its runner takes another agent"): the CTO's call ([proposal P3](../board/proposals/b0-design-proposals.md)).
 - **The task images' terms.** SWE-bench's and the image builders' terms, read at each source.
