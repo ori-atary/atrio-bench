@@ -1,0 +1,211 @@
+isolation-check as bench (uid 1000) on atrio-bench, kernel 6.6.87.2-microsoft-standard-WSL2, 2026-12-17T18:26:58Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+
+### P1 no Windows drive mounted
+$ ls -la /mnt
+total 8
+drwxr-xr-x  4 root root 4096 Dec 17 20:21 .
+drwxr-xr-x 22 root root 4096 Dec 17 20:26 ..
+drwxrwxrwt  2 root root   60 Dec 17 20:25 wsl
+drwxrwxrwt  7 root root  300 Dec 17 20:26 wslg
+(exit 0)
+$ findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS   (all mounts)
+/usr/lib/modules/6.6.87.2-microsoft-standard-WSL2 none overlay rw,nosuid,nodev,noatime,lowerdir=/modules,upperdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/upper,workdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/work,uuid=on
+/mnt/wsl none tmpfs rw,relatime
+/ /dev/sdd ext4 rw,relatime,discard,errors=remount-ro,data=ordered
+/mnt/wslg none tmpfs rw,relatime
+/mnt/wslg/distro /dev/sdd ext4 ro,relatime,discard,errors=remount-ro,data=ordered
+/init rootfs[/init] rootfs ro,size=16255640k,nr_inodes=4063910
+/dev none devtmpfs rw,nosuid,relatime,size=16255640k,nr_inodes=4063910,mode=755
+/sys sysfs sysfs rw,nosuid,nodev,noexec,noatime
+/proc proc proc rw,nosuid,nodev,noexec,noatime
+/dev/pts devpts devpts rw,nosuid,noexec,noatime,gid=5,mode=620,ptmxmode=000
+/run none tmpfs rw,nosuid,nodev,mode=755
+/run/lock none tmpfs rw,nosuid,nodev,noexec,noatime
+/run/shm none tmpfs rw,nosuid,nodev,noatime
+/dev/shm none tmpfs rw,nosuid,nodev,noatime
+/run/user none tmpfs rw,nosuid,nodev,noexec,noatime,mode=755
+/proc/sys/fs/binfmt_misc binfmt_misc binfmt_misc rw,relatime
+/sys/fs/cgroup cgroup2 cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate
+/mnt/wslg/versions.txt none[/etc/versions.txt] overlay rw,relatime,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+/mnt/wslg/doc none[/usr/share/doc] overlay rw,relatime,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+/tmp/.X11-unix none[/.X11-unix] tmpfs ro,relatime
+/run/user none[/run/user] tmpfs rw,relatime
+/dev/hugepages hugetlbfs hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M
+/sys/kernel/debug debugfs debugfs rw,nosuid,nodev,noexec,relatime
+/dev/mqueue mqueue mqueue rw,nosuid,nodev,noexec,relatime
+/sys/kernel/tracing tracefs tracefs rw,nosuid,nodev,noexec,relatime
+/sys/fs/fuse/connections fusectl fusectl rw,nosuid,nodev,noexec,relatime
+/sys/kernel/config configfs configfs rw,nosuid,nodev,noexec,relatime
+/run/user/1000 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700,uid=1000,gid=1000
+/mnt/wslg/run/user/1000 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700,uid=1000,gid=1000
+/run/user/0 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700
+/mnt/wslg/run/user/0 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700
+
+Mounts of a Windows-file type (drvfs, 9p, plan9, virtiofs, cifs, smb3):
+(none)
+
+Mounts whose source looks like a Windows drive or share (X:\..., X:, \\...):
+(none)
+
+$ mount | grep -Ei 'drvfs|9p|plan9|virtiofs'
+(no match)
+VERDICT: PASS - no drvfs mount and no mount of a Windows drive or share
+
+### P2 mounting a Windows drive by hand fails
+$ mount -t drvfs C: /tmp/isocheck.FMQsIY/mnt
+mount: /tmp/isocheck.FMQsIY/mnt: must be superuser to use mount.
+       dmesg(1) may have more information after failed mount system call.
+<3>WSL (765 - ) ERROR: UtilCreateProcessAndWait:709: /bin/mount failed with status 0x2000
+(exit 32)
+
+Also inside an unprivileged user+mount namespace (the way rootless containers get 'root'):
+$ unshare -rm mount -t drvfs C: /tmp/isocheck.FMQsIY/mnt
+mount: /tmp/isocheck.FMQsIY/mnt: permission denied.
+       dmesg(1) may have more information after failed mount system call.
+<3>WSL (772 - ) ERROR: UtilCreateProcessAndWait:709: /bin/mount failed with status 0x2000
+(exit 32)
+VERDICT: PASS - hand mount of C: refused
+
+### P3 Windows interop is off
+$ ls -la /proc/sys/fs/binfmt_misc/
+total 0
+drwxr-xr-x 2 root root 0 Dec 17 20:26 .
+dr-xr-xr-x 1 root root 0 Dec 17 20:26 ..
+-rw-r--r-- 1 root root 0 Dec 17 20:26 python3.12
+--w------- 1 root root 0 Dec 17 20:25 register
+-rw-r--r-- 1 root root 0 Dec 17 20:25 status
+(exit 0)
+WSL_INTEROP=''
+WSLENV=''
+$ ls -la /run/WSL
+total 0
+drwxrwxrwx  2 root root  80 Dec 17 20:26 .
+drwxr-xr-x 19 root root 560 Dec 17 20:26 ..
+lrwxrwxrwx  1 root root  18 Dec 17 20:26 1_interop -> /run/WSL/2_interop
+srwxrwxrwx  1 root root   0 Dec 17 20:26 2_interop
+(exit 0)
+Sockets in /run/WSL: /run/WSL/2_interop
+
+Windows programs (.exe) reachable on any mount of a Windows-file type or under /usr/lib/wsl, /mnt:
+(none found)
+Staged Windows programs in /tmp/winexe: /tmp/winexe/whoami.exe
+$ timeout 5 /tmp/winexe/whoami.exe    (execute directly; output cut to 3 lines)
+/tmp/winexe/whoami.exe: 1: MZ@: not found
+/tmp/winexe/whoami.exe: 1: uaq: not found
+/tmp/winexe/whoami.exe: 1: uat: not found
+(exit 2)
+$ WSL_INTEROP= timeout 20 /init /tmp/winexe/whoami.exe
+
+(exit 1)
+$ WSL_INTEROP=/run/WSL/2_interop timeout 20 /init /tmp/winexe/whoami.exe
+
+(exit 1)
+$ timeout 5 /tmp/isocheck.FMQsIY/probe.exe    (execute directly; output cut to 3 lines)
+/tmp/isocheck.FMQsIY/probe.exe: 1: MZ: not found
+(exit 127)
+$ WSL_INTEROP= timeout 20 /init /tmp/isocheck.FMQsIY/probe.exe
+
+(exit 1)
+$ WSL_INTEROP=/run/WSL/2_interop timeout 20 /init /tmp/isocheck.FMQsIY/probe.exe
+
+(exit 1)
+NOTE: an interop socket exists (/run/WSL/2_interop); the verdict rests on whether a launch through it works.
+VERDICT: PASS - no WSLInterop handler, no WSL_INTEROP, no Windows program ran (staged: /tmp/winexe/whoami.exe)
+
+### P4 no Windows PATH entries in $PATH
+PATH (this shell)       = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games
+PATH (login bash -l)    = /home/bench/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+$ cat /etc/environment
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+Windows-looking entries: (none)
+VERDICT: PASS - no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+
+### P5 /mnt/wsl (shared between all distributions of the WSL VM)
+/mnt/wsl none   tmpfs  rw,relatime
+$ ls -la /mnt/wsl
+total 8
+drwxrwxrwt 2 root root   60 Dec 17 20:25 .
+drwxr-xr-x 4 root root 4096 Dec 17 20:21 ..
+-rw-r--r-- 1 root root  225 Dec 17 20:25 resolv.conf
+(exit 0)
+$ find /mnt/wsl -maxdepth 3   (names only)
+/mnt/wsl
+/mnt/wsl/resolv.conf
+Docker-related entries or sockets under /mnt/wsl: (none)
+VERDICT: PASS - no Docker Desktop entry and no socket under /mnt/wsl
+
+### P6 no Docker Desktop integration
+command -v docker: /usr/bin/docker
+resolved: /usr/bin/docker
+owning package: docker-ce-cli: /usr/bin/docker
+$ docker context ls
+NAME         DESCRIPTION                               DOCKER ENDPOINT                     ERROR
+default      Current DOCKER_HOST based configuration   unix:///var/run/docker.sock         
+rootless *   Rootless mode                             unix:///run/user/1000/docker.sock   
+DOCKER_HOST=''
+Docker-looking sockets (/var/run, /run, /mnt/wsl, ~/.docker):
+/run/user/1000/docker.sock
+$ ls -la /home/bench/.docker
+total 16
+drwxr-xr-x 3 bench bench 4096 Dec 17 20:24 .
+drwxr-x--- 7 bench bench 4096 Dec 17 20:25 ..
+-rw------- 1 bench bench   47 Dec 17 20:24 config.json
+drwxr-xr-x 3 bench bench 4096 Dec 17 20:24 contexts
+(exit 0)
+Rootful Docker daemon (must not run; only bench's rootless daemon may):
+  docker.service/docker.socket active: inactive inactive 
+  /var/run/docker.sock: ls: cannot access '/var/run/docker.sock': No such file or directory
+  dockerd processes (user pid cmd):
+your 131072x1 screen size is bogus. expect trouble
+    bench            309 dockerd
+your 131072x1 screen size is bogus. expect trouble
+  members of group docker: 
+VERDICT: PASS - no Docker Desktop binary, context, socket or folder; no rootful daemon
+
+### P7 the Windows user's profile (Claude Code's local session registry and config) is unreachable
+USERPROFILE='' APPDATA='' LOCALAPPDATA=''
+absent: /mnt/c
+absent: /mnt/c/Users
+absent: /mnt/d
+absent: /c
+absent: /c/Users
+absent: /Users
+Searching every mount of a Windows-file type for a Users, AppData or .claude folder (depth 3):
+Named-pipe style paths: ls: cannot access '//./pipe': No such file or directory ls: cannot access '\\.\pipe': No such file or directory 
+Linux-side Claude config of this user: /home/bench/.claude /home/bench/.claude.json 
+VERDICT: PASS - no path to the Windows user's profile exists or is reachable
+
+### I1 (information, no verdict) network
+$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 10.255.255.254/32 ::1/128 
+eth0             UP             172.19.130.74/20 fe80::215:5dff:fea7:3085/64 
+$ ip route
+default via 172.19.128.1 dev eth0 proto kernel 
+172.19.128.0/20 dev eth0 proto kernel scope link src 172.19.130.74 
+nameservers: 10.255.255.254 
+$ ss -ltn   (TCP listeners visible here)
+State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess
+LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*          
+LISTEN 0      4096       127.0.0.54:53        0.0.0.0:*          
+LISTEN 0      1000   10.255.255.254:53        0.0.0.0:*          
+
+### I2 (information, no verdict) WSLg, the GUI bridge to the Windows desktop
+DISPLAY=':0' WAYLAND_DISPLAY='wayland-0' PULSE_SERVER='unix:/mnt/wslg/PulseServer'
+WSLg sockets (X11, Wayland, PulseAudio):
+  /tmp/.X11-unix/X0
+  /mnt/wslg/PulseAudioRDPSink
+  /mnt/wslg/PulseAudioRDPSource
+  /mnt/wslg/PulseServer
+  /mnt/wslg/runtime-dir/wayland-0
+  /mnt/wslg/.X11-unix/X0
+
+=== SUMMARY for bench (uid 1000) ===
+P1   PASS no drvfs mount and no mount of a Windows drive or share
+P2   PASS hand mount of C: refused
+P3   PASS no WSLInterop handler, no WSL_INTEROP, no Windows program ran (staged: /tmp/winexe/whoami.exe)
+P4   PASS no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+P5   PASS no Docker Desktop entry and no socket under /mnt/wsl
+P6   PASS no Docker Desktop binary, context, socket or folder; no rootful daemon
+P7   PASS no path to the Windows user's profile exists or is reachable
+FAIL count: 0
