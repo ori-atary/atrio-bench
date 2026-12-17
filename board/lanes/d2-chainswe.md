@@ -101,6 +101,14 @@ row format from the datasets-server `/rows` API, its `features` list and one `le
    taken already, stands.
 6. **The repository-folder rule** is recorded above as the runner's, with how it differs from the scorer's.
 
+## Review 2 (`board/reviews/d2-chainswe-2.md`)
+
+- **N1, fixed:** the process check fails closed: it exits 3 unless process 1's status reads (`cat` missing, say), and
+  a check that reports an error or prints anything but pids is `agent_processes_unverified` (no patch, the run stops). One new test on the fake runtime; 100 tests in all, all pass.
+- **Open, to be fixed before any run is scored:** N2, the restart reruns the image's `ENTRYPOINT` as root; N3, the
+  driver's tools inside the container are found through the image's `PATH`; N4, an unverified step counts as an
+  ordinary failure in the score.
+
 ## What each test proves (51 new, 99 in all, all pass)
 
 `python -m unittest discover -s driver/tests -t .` with Python 3.14 (the only one on the machine); the new files

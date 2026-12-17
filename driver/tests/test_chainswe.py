@@ -639,6 +639,33 @@ class ChainTest(unittest.TestCase):
                 self.assertEqual(self.rt.step_calls("end"), [])
                 self.assertLessEqual(len(self.rt.stream_calls()), 1)
 
+    def test_a_check_that_failed_or_printed_no_pids_is_unverified_not_empty(self):
+        # The check before step 1 passes; the one after it fails as it would when the image has
+        # no ``cat`` (an error, nothing listed), or prints what is not a pid.
+        for name, bad in (("error", ExecResult(0, "", "sh: cat: not found\n")),
+                          ("unparsable", ExecResult(0, "Uid:\t1000\n", ""))):
+            def setup(rt, bad=bad):
+                seen = []
+
+                def answer(args):
+                    seen.append(args)
+                    return ExecResult(0, "", "") if len(seen) == 1 else bad
+                rt.answers["agent-processes"] = answer
+            with self.subTest(name):
+                self.tmp = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, self.tmp, True)
+                s = self.chain(self.plain(), setup=setup)
+                self.assertEqual(s["stop"]["reason"], "agent_processes_unverified")
+                self.assertEqual(s["stop"]["step"], 1)
+                self.assertEqual([st["status"] for st in s["steps"]],
+                                 ["unverified", "not_run", "not_run"])
+                self.assertEqual(self.rt.step_calls("end"), [])  # no patch taken
+                self.assertEqual(len(self.rt.stream_calls()), 1)  # no next step
+                self.assertEqual([p["model_patch"] for p in self.predictions()["bug_fixes"]],
+                                 [""] * 3)
+                log = (self.dir / "chain.jsonl").read_text(encoding="utf-8")
+                self.assertIn("process check", log)
+
     def test_the_atrio_arm_ends_each_step_at_the_tip_of_main(self):
         self.chain(self.plain(), over={"arm": "atrio", "arm_kind": "atrio"})
         self.assertEqual([c[2][1] for c in self.rt.step_calls("end")],

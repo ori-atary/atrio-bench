@@ -455,10 +455,12 @@ S_REMOVE = 'rm -rf "$1" && test ! -e "$1"'
 # agent's user is left. ``$1`` is the agent's uid; ``$2``, the process table's root, is ``/proc``
 # except in the tests. Prints the pid of every process whose real, effective, saved or filesystem
 # uid (the ``Uid:`` line of ``/proc/<pid>/status``, proc(5)) is the agent's. Exit 3 if the table
-# cannot be read, so a check that could not run is never read as an empty one. The chain's
-# container runs its own keep-alive process as root, so no process of the agent's uid is expected.
+# cannot be read, or if the status of process 1 (the container's keep-alive, always there) cannot
+# be read the way every other is (``cat`` missing from the image, say), so a check that could not
+# run is never read as an empty one. The chain's container runs its own keep-alive process as root,
+# so no process of the agent's uid is expected.
 S_AGENT_PROCS = (
-    'uid="$1"; p="${2:-/proc}"; [ -d "$p/1" ] || exit 3; '
+    'uid="$1"; p="${2:-/proc}"; [ -d "$p/1" ] && cat "$p/1/status" >/dev/null 2>&1 || exit 3; '
     'for d in "$p"/[0-9]*; do n="${d##*/}"; '
     'cat "$d/status" 2>/dev/null | while read -r k r e s f; do '
     '[ "$k" = "Uid:" ] || continue; '
@@ -857,19 +859,23 @@ class ChainRun:
 
     def _agent_processes(self, when: dict) -> dict | None:
         """None if no process of the agent's user is running in the container; otherwise the
-        chain's stop, logged."""
+        chain's stop, logged. A check that failed, reported an error or printed anything but pids
+        could not verify, and stops the chain as a remaining process does."""
         try:
             r = self.runtime.exec(self._container, _sh(S_AGENT_PROCS, "agent-processes",
                                                        self.agent_uid), user=ROOT, timeout=120)
-            if r.code != 0:
+            if r.code != 0 or (r.stderr or "").strip():
                 raise ChainSWEError(f"the process check could not run ({r.code}): "
                                     f"{(r.stderr or r.stdout).strip()[-500:]}")
+            pids = (r.stdout or "").split()
+            if not all(x.isascii() and x.isdigit() for x in pids):
+                raise ChainSWEError("the process check's output could not be read: "
+                                    f"{(r.stdout or '').strip()[-500:]!r}")
         except Exception as e:
             stop = {"reason": "agent_processes_unverified", **when,
                     "error": f"{type(e).__name__}: {e}"}
             self.log.event("error", during="process check", **when, error=stop["error"])
             return stop
-        pids = r.stdout.split()
         if pids:
             stop = {"reason": "agent_processes_remain", **when, "pids": pids}
             self.log.event("error", during="process check", **when,
