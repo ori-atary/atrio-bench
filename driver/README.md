@@ -2,8 +2,9 @@
 
 The driver runs one task on one arm on one model tier, and keeps what the run leaves. It follows the design in ATRIO
 consult `atrio-20261217-2`, part 3 ("The design: a driver outside ATRIO") and part 4 (Cost; Kept for reproduction).
-This is the core for **launch shape 1**: Claude Code runs inside the task's own container. Scoring is lane D2's; the
-scripted CEO and the ATRIO arm's acceptance check come in later lanes and plug into the interfaces named below.
+This is the core for **launch shape 1**: Claude Code runs inside the task's own container. ChainSWE's adapter and
+scoring (lane D2) are in "ChainSWE" below; the scripted CEO and the ATRIO arm's acceptance check come in later lanes
+and plug into the interfaces named below.
 
 **Status: unit-tested against a fake container runtime only.** Nothing here has run against a real container or a
 real `claude -p` session yet: nothing may run inside the benchmark's distribution until its isolation check passes.
@@ -165,6 +166,91 @@ record.
 | `tokens.py` | the token sum from `modelUsage`; the live lower bound for the safety stop |
 | `credential.py` | `KeySource`, `EnvKeySource`, the redactor |
 | `log.py` | the driver's JSONL log |
+| `benchmarks/chainswe.py` | ChainSWE: rows, the leak-free repository, the chain, predictions, the scorer's command and rows |
 | `tests/` | unit tests; `fakes.py` holds the fake runtime and clock; `fixtures/` are hand-written, not captured |
+
+## ChainSWE
+
+`benchmarks/chainswe.py` runs one ChainSWE sequence (3 to 5 bugs of one repository, in order) on one arm, in
+ChainSWE's `sequential` mode, and hands the result to ChainSWE's own scorer. Sources, read on 2026-12-17 and cited
+by line in the code: the dataset `C-lister/ChainSWE` (card revision `dcaa484`, row format from the datasets-server
+`/rows` API), and the harness `C-lister/SWE-Edit` at `cdf4907`: the runner `evaluation/chainswe/main.py`, its
+`utils.py` and the scorer `evaluate.py`. **Unit-tested only:** no real row has gone through a real container, and
+the scorer has not been run. What waits is in `board/lanes/d2-chainswe.md`.
+
+```
+python3 -m driver chainswe run --config CHAIN.json --runs-dir runs --key-env NAME_OF_KEY_VARIABLE
+python3 -m driver chainswe score-command --chain-dir runs/<chain_id> --harness-dir SWE-EDIT --python PY \
+    --output NEW_RESULTS.jsonl --audit-dir AUDIT
+python3 -m driver chainswe read-scores --chain-dir runs/<chain_id> --output NEW_RESULTS.jsonl
+```
+
+`CHAIN.json`: `chain_id`; `dataset_file` (rows of one split: a JSONL export, one row per line, or a saved `/rows`
+answer, whose truncated rows are refused); `split` (`len_3`, `len_4`, `len_5` or `unique`: which is canonical is
+open, so it is a value, recorded); `dataset_revision` (default `dcaa484`); `continuous_id`; `arm`, `arm_kind`
+(`atrio` or `single`: which commit a step ends at, below), `model`, `permission_mode`, `container_user`;
+`step_wall_clock_limit_s` (the runner's is 1800 per bug); `token_safety_stop` and `max_budget_usd`, **for the whole
+chain**; optional `repo_dir`, `model_name_or_path`, `cli_bin`, `interrupt_grace_s`, `smoke_run`.
+
+**Tasks.** The row's fields (`continuous_id`, `repo`, `base_commit`, `docker_image`, `source`, `bug_fixes` with
+`swebench_instance_id`, `problem_statement`, `patch`, `test_patch`, `test_cmds`, `FAIL_TO_PASS`, `PASS_TO_PASS`,
+`order`) are checked. Bugs run in list order, the order the runner and the scorer use; a row whose `order` or
+`swebench_instance_ids` disagrees with it is refused.
+
+**The task repository, leak-free** (consult `atrio-20261217-2`, part 1, "Leaks"). Before any session, in the one
+container the chain uses:
+1. As root, the agent's user is made the repository's owner.
+2. As the agent's user: `git reset --hard <base_commit>` and `git clean -fd`, as the scorer starts; the old `.git`
+   is deleted, with every commit, tag, branch, remote, reflog and stash; a new repository holds exactly the files
+   the base commit tracks, in one commit on `main`. The new tree id must equal the base commit's tree id, or the run
+   stops: the agent's files are the base's, and the scorer's patches apply to them.
+3. As root, no other git repository on the container's root filesystem may hold the base commit (a second clone, a
+   cache); one that does stops the run.
+4. As root, every bug's hidden tests (`test_patch`) and fix (`patch`) are copied into a root-only folder and checked
+   with `git apply --check -R`: one whose result is already in the tree stops the run. The folder is removed in a
+   `finally`, before any session starts. The check is weak for bugs after the first, whose patches are made against
+   a later tree.
+
+A scan or a git command that fails stops the run as an error; it is never read as a clean result.
+
+**The chain.** One container for the whole chain, its own keep-alive process running as root; each step is one
+`Run` (unchanged), lent the container through `SharedContainer`, whose `stop_and_remove` does nothing; the chain
+removes the container at its end, in a `finally`. **The end of each step:** once its `Run` has returned (its
+transcripts copied out), the container is stopped and started again through the runtime's `restart`, which ends
+every process in it (a background shell, a server, an orphan of the session's kill) and keeps its files; then no
+process of the agent's uid may be left (`/proc/<pid>/status`, as root), or the chain stops with
+`agent_processes_remain` (or `agent_processes_unverified` when the restart or the check fails), the step marked
+`unverified` and its patch not taken. Only then are the step's end commit and patch taken, the bundle made, and the
+step's Claude Code folder (its transcripts and session files) removed, so no later step can read them. The same check
+runs before every step.
+Step k starts in the workspace step k-1 left. Its prompt is the bug's `problem_statement`, verbatim, the same for
+every arm. Each step's run counts its tokens and spend from zero; the chain gives each step what is left of the
+chain's token safety stop and dollar backstop, and its own wall-clock limit. After a step stopped by `session_end`,
+`task_accepted` or `wall_clock` the chain goes on (the runner goes on after a timeout); after any other stop it
+ends, and the bugs not run get an empty patch. An interruption ends the step's session, removes the container,
+writes the record and the predictions, and is raised again.
+
+**Predictions.** After each step, the bug's `model_patch` is `git diff <start> <end>`, where `<start>` is the commit
+the step started at (the task's single commit for step 1, the previous step's end commit after that) and `<end>`
+the commit it ended at. Following consult part 4, "Outcome", the end commit is, for the ATRIO arm
+(`arm_kind: "atrio"`), the tip of `main`: only merged work counts; for a single arm (`"single"`), the commit it
+left checked out (`HEAD`): only what it committed counts. Nothing is added or committed by the driver, so uncommitted
+or untracked work counts for no arm. `pyproject.toml`, `tox.ini`, `setup.py` and `uv.lock` at the top level are left
+out, as the runner leaves them out. The diff's form is fixed on the command line, whatever the repository's config
+says: three lines of context, no renames, blank context lines kept, `a/` and `b/` prefixes, no external diff,
+textconv or colour, and binary changes kept (`--binary`), so the scorer's plain `git apply` can apply it. A patch
+that holds the key is redacted. `predictions.jsonl` holds one line in the runner's shape (`main.py`,
+`merge_agent_into_sequence`), rewritten after every step. `repo.bundle`, also rewritten after every step, holds the
+repository with a ref for the task's first commit (`refs/atrio-bench/task-start`) and for each step's end
+(`refs/atrio-bench/step-NN-end`), the last step's included.
+
+**Scoring.** `score-command` prints the command that runs `evaluate.py --mode sequential --test-timeout 900` on the
+chain, for a new output file; it needs Docker, the `docker` Python package and the image, so it runs on the
+benchmark's machine after the chain's stop. `read-scores` reads the scorer's rows, one per step, checks that they
+score these very predictions (the scorer's `prediction_sha256`), the mode and the timeout, and writes `score.json`
+and a `score` entry in `summary.json`. **Regressions:** after each step the scorer runs again the tests of every
+earlier bug (their `FAIL_TO_PASS` and `PASS_TO_PASS`), and a failure there fails the step, named in `regression_of`.
+It stops at the first failed step: later steps are `prior_step_failed` and are not scored, regressions included;
+and a step that fails its own bug is not checked for regressions.
 
 Documentation pages cited are under `code.claude.com/docs/en/`, read on 2026-12-17.
