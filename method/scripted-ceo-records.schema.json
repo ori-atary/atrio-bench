@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ori-atary/atrio-bench/method/scripted-ceo-records.schema.json",
+  "title": "The scripted CEO's records for one task (DRAFT)",
+  "description": "DRAFT, not frozen. The format is explained field by field in method/scripted-ceo-records-draft.md, with the source of each field. The CEO freezes the format at gate 3.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "task", "provenance", "request", "cares", "decisions", "fallback"],
+  "properties": {
+    "format": {
+      "description": "The version of this format the file was written to.",
+      "const": "scripted-ceo-records/draft-1"
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["benchmark", "id"],
+      "properties": {
+        "benchmark": { "type": "string", "description": "The benchmark the task comes from, as the bench names it." },
+        "id": { "type": "string", "description": "The task's id in that benchmark." },
+        "step": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "For a chain task, the step these records belong to; null otherwise. OPEN: whether chains get one file per step or one per chain."
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["writer", "written_on", "written_from", "leak_review"],
+      "properties": {
+        "writer": {
+          "type": "string",
+          "description": "The model id of the fresh session that wrote the records. That session has not read ATRIO's skills."
+        },
+        "written_on": { "type": "string", "format": "date" },
+        "written_from": {
+          "type": "string",
+          "description": "Which of the task's hidden requirements the writer read, named so an outsider can find them."
+        },
+        "leak_review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["by", "verdict", "record"],
+          "properties": {
+            "by": { "const": "CTO" },
+            "verdict": { "enum": ["no leak found", "leak found and fixed"] },
+            "record": { "type": "string", "description": "Where the CTO's review is recorded (a path and commit)." }
+          }
+        }
+      }
+    },
+    "request": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The request in the CEO's words. Every arm receives the same task text."
+    },
+    "cares": {
+      "type": "array",
+      "description": "What the CEO cares about. Each item can be quoted back when a question asks about it. No hidden check is attached.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^C[0-9]+$" },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The planted decisions: places where the task does not say and a guess can be wrong.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "question", "triggers", "answer", "check"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^D[0-9]+$" },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The question this decision answers, in plain words."
+          },
+          "triggers": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Other phrasings of the question that should match this decision. ICAE-Bench asks for at least three; OPEN: the minimum here."
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The CEO's answer, quoted word for word when the decision matches."
+          },
+          "due": {
+            "type": ["string", "null"],
+            "description": "OPEN field: when in the task the decision falls due, if the measure needs it (see the draft's open values)."
+          },
+          "check": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "ref", "right_when"],
+            "properties": {
+              "kind": { "enum": ["hidden_test", "hidden_check"] },
+              "ref": {
+                "type": "string",
+                "description": "The hidden test's id, or the hidden check script's path, in the bench's hidden set. Never in the task repository."
+              },
+              "right_when": {
+                "type": "string",
+                "description": "What result shows the agent's own guess was right."
+              }
+            }
+          }
+        }
+      }
+    },
+    "fallback": {
+      "description": "The one fixed fallback answer, the same in every file.",
+      "const": "the script does not say; decide, and record it as your guess"
+    }
+  }
+}
