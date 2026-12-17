@@ -70,13 +70,23 @@ MAX_PROMPT_BYTES = 131072 - 1
 
 # Inside the container. Root-only while it exists, removed before any session starts.
 LEAKCHECK_DIR = "/var/tmp/atrio-bench-leakcheck"
+# Inside the container: the chain's bundle, made after each step's end, copied out, then removed.
+CHAIN_BUNDLE_PATH = "/tmp/atrio-bench-chain.bundle"
+# The refs the driver keeps in the task repository for the bundle: the task's first commit and
+# each step's end commit.
+CHAIN_REFS = "refs/atrio-bench/"
 ROOT = "0"
 
 # A step's own stops after which the chain goes on to the next bug; any other stop ends the chain.
 # The runner goes on after a timeout (main.py L226-L227) and ends the sequence on any other
 # exception (L248-L251); here an error or a missing result ends it too, the same for every arm.
 CONTINUE_STOPS = ("session_end", "task_accepted", "wall_clock")
-PATCH_SOURCES = ("working_tree", "committed")
+# The commit a step ends at, by kind of arm: the TL's decision, following consult part 4, "Outcome"
+# (tests run on the final ``main``; "for the ATRIO arm only merged work counts; for the single
+# arms, what they committed"). The ATRIO arm's end is the tip of ``main``; a single arm's, the
+# commit it left checked out. Uncommitted and untracked work counts for no arm.
+END_REFS = {"atrio": "refs/heads/main", "single": "HEAD"}
+ARM_KINDS = tuple(END_REFS)
 MODES = ("sequential",)  # sequential-memory and interleaved are not built
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
@@ -198,11 +208,14 @@ def rows_api_url(split: str, offset: int = 0, length: int = 100) -> str:
 
 
 def detect_repo_dir(seq: Sequence, image_workdir: str | None) -> str:
-    """Where the task repository is, by the rule both the runner and the scorer use
-    (main.py L50-L65, evaluate.py L123): an explicit ``cd /X`` in the first bug's
-    ``test_cmds``, then the image's WORKDIR, then ``/app`` for ``swebench-pro``, else
-    ``/testbed``. ``image_workdir`` is what ``pwd`` prints in a ``docker exec`` with no ``-w``,
-    which runs "in the default directory of the container", the image's WORKDIR if it sets one
+    """Where the task repository is, by the runner's rule (main.py L50-L65): an explicit
+    ``cd /X`` anywhere in the first bug's ``test_cmds``, then the image's WORKDIR, then ``/app``
+    for ``swebench-pro`` (compared case-blind), else ``/testbed``. The scorer's rule
+    (evaluate.py L123-L124) differs: it takes ``cd`` only at the start of ``test_cmds`` or after
+    ``&&``, and compares ``source`` exactly; where the two disagree, the patch's root would not be
+    the scorer's (board/lanes/d2-chainswe.md). ``image_workdir`` is what ``pwd`` prints in a
+    ``docker exec`` with no ``-w``, which runs "in the default directory of the container", the
+    image's WORKDIR if it sets one
     (Docker CLI reference, ``docker container exec``). An unset WORKDIR reads as ``/`` here and
     is treated as unset; an image whose WORKDIR is ``/`` itself would differ (NOT VERIFIED that
     any image does)."""
@@ -232,7 +245,7 @@ class ChainConfig:
     smoke_run: bool
     max_budget_usd: float  # the whole chain's, over every step
     mode: str
-    patch_source: str
+    arm_kind: str  # "atrio" or "single": which commit a step ends at (END_REFS)
     repo_dir: str | None
     cli_bin: str
     interrupt_grace_s: float
@@ -268,9 +281,11 @@ def parse_chain_config(raw: bytes) -> ChainConfig:
     mode = s("mode", "sequential")
     if mode not in MODES:
         raise ConfigError(f"'mode' must be one of {', '.join(MODES)}: the others are not built")
-    patch_source = s("patch_source", "working_tree")
-    if patch_source not in PATCH_SOURCES:
-        raise ConfigError(f"'patch_source' must be one of {', '.join(PATCH_SOURCES)}")
+    if "patch_source" in d:
+        raise ConfigError("'patch_source' is gone: a step's end commit follows 'arm_kind'")
+    arm_kind = s("arm_kind")
+    if arm_kind not in ARM_KINDS:
+        raise ConfigError(f"'arm_kind' must be one of {', '.join(ARM_KINDS)}")
     pm = s("permission_mode")
     if pm not in PERMISSION_MODES:
         raise ConfigError(f"'permission_mode' must be one of {', '.join(PERMISSION_MODES)}")
@@ -301,7 +316,7 @@ def parse_chain_config(raw: bytes) -> ChainConfig:
         model_name_or_path=s("model_name_or_path", model), permission_mode=pm,
         container_user=user, step_wall_clock_limit_s=pos("step_wall_clock_limit_s"),
         token_safety_stop=tss, smoke_run=smoke, max_budget_usd=pos("max_budget_usd"),
-        mode=mode, patch_source=patch_source,
+        mode=mode, arm_kind=arm_kind,
         repo_dir=repo_dir.rstrip("/") if repo_dir else None, cli_bin=s("cli_bin", "claude"),
         interrupt_grace_s=pos("interrupt_grace_s", 30), raw=raw)
 
@@ -334,8 +349,9 @@ def step_config(cfg: ChainConfig, seq: Sequence, bug: Bug, repo_dir: str,
 # -- one container for the whole chain ------------------------------------------------------------
 class SharedContainer(ContainerRuntime):
     """The chain's container, lent to each step's ``Run``: ``start`` hands back the running
-    container instead of a fresh one, ``stop_and_remove`` does nothing (the chain removes the
-    container at its end), everything else goes to the real runtime. ``Run`` is used unchanged."""
+    container instead of a fresh one, ``stop_and_remove`` does nothing (the chain restarts the
+    container after each step, which ends every process in it, and removes it at its end),
+    everything else goes to the real runtime. ``Run`` is used unchanged."""
 
     def __init__(self, inner: ContainerRuntime, container: str, image: str) -> None:
         self.inner, self.container, self.image = inner, container, image
@@ -364,13 +380,17 @@ class SharedContainer(ContainerRuntime):
     def stop_and_remove(self, container):
         pass
 
+    def restart(self, container):
+        self.inner.restart(container)
+
 
 # -- the leak-free repository ---------------------------------------------------------------------
 # Each step is one ``sh -c`` script; ``$0`` names the step, so the records (and the tests) can tell
 # them apart. Every git that commits passes ``--no-verify`` and an empty hooks path, so no hook
 # planted in the repository runs.
+# ``core.fsmonitor`` empty: no monitor command from the repository's config runs either.
 _GIT_ID = ("-c user.name=atrio-bench -c user.email=atrio-bench@invalid -c commit.gpgsign=false "
-           "-c core.hooksPath=/dev/null")
+           "-c core.hooksPath=/dev/null -c core.fsmonitor=")
 
 # Step 1 (as root): the agent's user owns the repository, so it can work in it.
 S_CHOWN = 'chown -R -- "$1" "$2"'
@@ -431,26 +451,60 @@ S_LEAKCHECK = (
 S_LOCK = 'chown -R 0:0 "$1" && chmod -R go-rwx "$1"'
 S_REMOVE = 'rm -rf "$1" && test ! -e "$1"'
 
-# After each step (as the agent's user). ``working_tree``: everything the agent left in the working
-# tree, tracked or new and not ignored, is committed, as the runner commits it (utils.py L245-L262,
-# ``git add -A`` then ``git commit --allow-empty``); the runner's reverting of pyproject.toml,
-# tox.ini and setup.py (L250-L251) is not copied: those files are left out of the diff instead, as
-# the runner's diff leaves them out. ``committed``: only what the agent committed on the branch
-# it has checked out; nothing is added.
-S_SNAPSHOT_TREE = ('set -eu; cd "$1"; git add -A; '
-                   f'git {_GIT_ID} commit -q --no-verify --allow-empty -m "$2"; '
-                   'git rev-parse HEAD')
-S_SNAPSHOT_HEAD = 'set -eu; cd "$1"; git rev-parse HEAD'
+# After each step, before its patch is taken and before the next step (as root): no process of the
+# agent's user is left. ``$1`` is the agent's uid; ``$2``, the process table's root, is ``/proc``
+# except in the tests. Prints the pid of every process whose real, effective, saved or filesystem
+# uid (the ``Uid:`` line of ``/proc/<pid>/status``, proc(5)) is the agent's. Exit 3 if the table
+# cannot be read, so a check that could not run is never read as an empty one. The chain's
+# container runs its own keep-alive process as root, so no process of the agent's uid is expected.
+S_AGENT_PROCS = (
+    'uid="$1"; p="${2:-/proc}"; [ -d "$p/1" ] || exit 3; '
+    'for d in "$p"/[0-9]*; do n="${d##*/}"; '
+    'cat "$d/status" 2>/dev/null | while read -r k r e s f; do '
+    '[ "$k" = "Uid:" ] || continue; '
+    'for x in "$r" "$e" "$s" "$f"; do if [ "$x" = "$uid" ]; then echo "$n"; break; fi; done; '
+    'break; done; done; exit 0'
+)
+
+# The commit a step ended at (as the agent's user): ``$2`` is ``refs/heads/main`` for the ATRIO
+# arm, ``HEAD`` for a single arm (END_REFS). Nothing is added or committed: work the agent did not
+# commit (or, for the ATRIO arm, did not merge to ``main``) is not counted.
+S_END = f'set -eu; cd "$1"; git {_GIT_ID} rev-parse --verify -q "$2^{{commit}}"'
 
 # The step's diff: from the commit the step started at to the one it ended at, as the runner's
-# ``git diff <prev_head> HEAD -- <exclusions>`` (utils.py L271). Differences, all for the scorer's
-# ``git apply`` (evaluate.py L137): prefixes are forced to a/ and b/ and external diff and textconv
-# drivers are off, so a setting the agent wrote into the repository's config cannot change the
-# patch's form; and ``--binary``, so a changed binary file is a patch ``git apply`` can apply
-# rather than "Binary files differ", which it refuses.
-S_DIFF = ('set -eu; cd "$1"; git --no-pager diff --no-color --no-ext-diff --no-textconv --binary '
-          '--src-prefix=a/ --dst-prefix=b/ "$2" "$3" -- '
+# ``git diff <prev_head> HEAD -- <exclusions>`` (utils.py L271). The scorer applies each
+# ``model_patch`` with a plain ``git apply`` (evaluate.py L137), so the diff's form is fixed by the
+# command line, whatever the agent wrote into the repository's config (``-c`` on the command line
+# outranks the repository's file, git-config "FILES"): three lines of context (``git apply``
+# refuses zero-context hunks without ``--unidiff-zero``); hunks not merged across unchanged lines;
+# blank context lines kept as " " lines; no renames or copies (each file its own delete and add);
+# paths from the repository root, quoted git's default way, with ``a/`` and ``b/`` prefixes;
+# submodules as plain commit lines; external diff, textconv and colour off; ``--binary`` with full
+# object ids, so a changed binary file is a patch ``git apply`` can apply rather than "Binary files
+# differ", which it refuses. ``diff.relative`` is a config only (from git 2.28), so older gits
+# ignore it.
+_DIFF_CONFIG = ("-c diff.context=3 -c diff.interHunkContext=0 -c diff.suppressBlankEmpty=false "
+                "-c diff.noprefix=false -c diff.mnemonicPrefix=false -c diff.relative=false "
+                "-c diff.renames=false -c core.quotePath=true")
+S_DIFF = ('set -eu; cd "$1"; '
+          f'git {_GIT_ID} {_DIFF_CONFIG} --no-pager diff -U3 --inter-hunk-context=0 --no-renames '
+          '--no-color --no-ext-diff --no-textconv --binary --full-index --submodule=short '
+          '--diff-algorithm=myers --src-prefix=a/ --dst-prefix=b/ "$2" "$3" -- '
           + " ".join(f"':!{p}'" for p in DIFF_EXCLUDED))
+
+# After each step's patch (as the agent's user): the driver's refs, ``refs/atrio-bench/<name>``,
+# are set again from the record (``name=commit`` arguments: the task's first commit and every step's
+# end so far), any other ref under that name is deleted, and the whole repository goes into one
+# bundle at ``$2``, whose heads are printed for the driver to check. So the last bundle holds
+# every step's end commit, the last step's included.
+S_BUNDLE = (
+    'set -eu; cd "$1"; out="$2"; shift 2; '
+    f'git {_GIT_ID} for-each-ref --format="delete %(refname)" {CHAIN_REFS} '
+    f'| git {_GIT_ID} update-ref --stdin; '
+    f'for x in "$@"; do git {_GIT_ID} update-ref "{CHAIN_REFS}${{x%%=*}}" "${{x#*=}}"; done; '
+    f'rm -f "$out"; git {_GIT_ID} bundle create "$out" --all; '
+    f'git {_GIT_ID} bundle list-heads "$out"'
+)
 
 
 def _sh(script: str, name: str, *args: str) -> list[str]:
@@ -529,17 +583,15 @@ def _check_patches(runtime: ContainerRuntime, container: str, seq: Sequence,
         shutil.rmtree(local, ignore_errors=True)
 
 
-def snapshot(runtime: ContainerRuntime, container: str, repo_dir: str, user: str,
-             patch_source: str, start_head: str, message: str) -> tuple[str, str]:
-    """After a step: the commit it ended at, and its diff from ``start_head``, the commit it
-    started at (the task's first commit for step 1, the previous step's end otherwise)."""
-    if patch_source == "working_tree":
-        argv = _sh(S_SNAPSHOT_TREE, "snapshot", repo_dir, message)
-    else:
-        argv = _sh(S_SNAPSHOT_HEAD, "snapshot", repo_dir)
-    head = _ok(runtime.exec(container, argv, user=user, timeout=600), "the step's commit").strip()
+def take_patch(runtime: ContainerRuntime, container: str, repo_dir: str, user: str,
+               end_ref: str, start_head: str) -> tuple[str, str]:
+    """After a step, once no process of the agent is left: the commit it ended at (``end_ref``,
+    END_REFS), and the diff from ``start_head``, the commit it started at (the task's first commit
+    for step 1, the previous step's end otherwise), to it."""
+    head = _ok(runtime.exec(container, _sh(S_END, "end", repo_dir, end_ref), user=user,
+                            timeout=600), f"the step's end commit ({end_ref})").strip()
     if not _COMMIT.match(head):
-        raise ChainSWEError(f"the step's commit: not a commit id: {head!r}")
+        raise ChainSWEError(f"the step's end commit: not a commit id: {head!r}")
     diff = _ok(runtime.exec(container, _sh(S_DIFF, "diff", repo_dir, start_head, head),
                             user=user, timeout=600), "the step's diff")
     return head, diff
@@ -590,7 +642,16 @@ class ChainRun:
           chain.jsonl         the chain's log
           steps/step-NN/      each step's run folder, as driver.run.Run writes it
           predictions.jsonl   one line, in the scorer's shape; rewritten after every step
+          repo.bundle         the task repository after the last step taken, with a ref per
+                              step end (refs/atrio-bench/step-NN-end); rewritten after every step
           summary.json        the stop, the repository's record, the steps, the token sum
+
+    The end of a step, in order: the step's ``Run`` returns (its transcripts copied out); the
+    container is stopped and started again, which ends every process in it and keeps its files;
+    no process of the agent's user may be left, or the chain stops unscored; then the step's end
+    commit and patch are taken, the bundle is made, and the step's Claude Code folder (its
+    transcripts and session files) is removed. Before every step, no process of the agent's user
+    may be left either.
     """
 
     def __init__(self, cfg: ChainConfig, seq: Sequence, runtime: ContainerRuntime,
@@ -604,6 +665,7 @@ class ChainRun:
         self.dir = Path(runs_dir) / cfg.chain_id
         self.clock = clock or Clock()
         self.acceptance, self.continuation, self.poll_s = acceptance, continuation, poll_s
+        self.bundle: dict | None = None  # the last bundle's refs, once one is made
 
     def execute(self) -> dict:
         cfg, seq = self.cfg, self.seq
@@ -629,20 +691,24 @@ class ChainRun:
                        image=seq.docker_image, bugs=[b.instance_id for b in seq.bugs])
         try:
             try:
+                # The container's own keep-alive process runs as root, so after a restart no
+                # process of the agent's user is expected at all; every session and every step
+                # of the driver's runs through exec with its user named.
                 container = self.runtime.start(seq.docker_image, f"atrio-bench-{cfg.chain_id}",
-                                               cfg.container_user,
-                                               {"atrio-bench.chain": cfg.chain_id})
+                                               ROOT, {"atrio-bench.chain": cfg.chain_id})
                 self.log.event("container_started", image=seq.docker_image)
                 u = self.runtime.exec(container, ["id", "-u"], user=cfg.container_user)
                 if u.code != 0 or not u.stdout.strip() or u.stdout.strip() == "0":
                     raise ChainSWEError(f"the container user {cfg.container_user!r} is root or "
                                         "unknown; refused")
+                self.agent_uid = u.stdout.strip()
                 repo_dir = cfg.repo_dir
                 if repo_dir is None:
                     w = self.runtime.exec(container, ["pwd"], user=ROOT)
                     repo_dir = detect_repo_dir(seq, _ok(w, "reading the image's WORKDIR").strip())
                 repo = prepare_repository(self.runtime, container, seq, repo_dir,
                                           cfg.container_user, self.log)
+                self._container = container
                 stop = self._steps(container, repo_dir, repo["task_head"], steps, patches)
             except Exception as e:
                 stop = {"reason": "leak" if isinstance(e, LeakError) else "error",
@@ -676,8 +742,8 @@ class ChainRun:
             "split": cfg.split, "dataset_revision": cfg.dataset_revision,
             "continuous_id": seq.continuous_id, "sequence_sha256": seq.sha256,
             "image": seq.docker_image, "arm": cfg.arm, "model": cfg.model, "mode": cfg.mode,
-            "patch_source": cfg.patch_source, "stop": stop, "repository": repo,
-            "steps": steps,
+            "arm_kind": cfg.arm_kind, "end_ref": END_REFS[cfg.arm_kind],
+            "stop": stop, "repository": repo, "steps": steps, "bundle": self.bundle,
             # Each step is its own run whose figures count from zero, so these sum over steps.
             "total_tokens": sum(s.get("total_tokens", 0) for s in steps),
             "spent_usd": round(sum(s.get("spent_usd", 0.0) for s in steps), 6),
@@ -698,6 +764,7 @@ class ChainRun:
                patches: list[str]) -> dict:
         cfg, seq = self.cfg, self.seq
         shared = SharedContainer(self.runtime, container, seq.docker_image)
+        ends = [("task-start", head)]
         tokens = 0
         usd = 0.0
         for bug in seq.bugs:
@@ -713,6 +780,10 @@ class ChainRun:
                 return {"reason": "max_budget_usd", "limit_usd": cfg.max_budget_usd,
                         "before_step": k}
             run_cfg = parse_config(step_config(cfg, seq, bug, repo_dir, tokens_left, usd_left))
+            # Nothing of the agent's may run into this step.
+            left = self._agent_processes({"before_step": k})
+            if left:
+                return left
             self.log.event("step_start", step=k, instance_id=bug.instance_id, start_head=head,
                            token_safety_stop=tokens_left, max_budget_usd=usd_left)
             record = {"step": k, "instance_id": bug.instance_id, "status": "run",
@@ -725,16 +796,33 @@ class ChainRun:
             st = summary["stop"]
             record.update(stop=st, total_tokens=summary["tokens"]["total_tokens"],
                           spent_usd=summary["tokens"]["spent_usd"],
-                          wall_clock_s=summary["wall_clock_s"])
+                          wall_clock_s=summary["wall_clock_s"],
+                          transcripts=summary["collected"].get("transcripts"))
             tokens += record["total_tokens"]
             usd += record["spent_usd"]
+            # Everything the step started ends here: a background shell, a server, a watcher or
+            # an orphan of the session's kill would otherwise write into the repository after
+            # the patch is taken, and into the next step. A step whose processes cannot be shown
+            # gone is not scored: its patch is not taken and the chain stops.
+            try:
+                self.runtime.restart(container)
+                self.log.event("container_restarted", step=k)
+            except Exception as e:
+                record["status"] = "unverified"
+                stop = {"reason": "agent_processes_unverified", "step": k,
+                        "error": f"restart: {type(e).__name__}: {e}"}
+                self.log.event("error", during=f"step {k} restart", error=stop["error"])
+                return stop
+            left = self._agent_processes({"step": k})
+            if left:
+                record["status"] = "unverified"
+                return left
             # The step's diff is taken whatever its stop, as the runner takes it after a timeout
             # (main.py L226-L235). If it cannot be taken, the chain ends: a step with an unknown
             # patch is not scored as an empty one by mistake.
             try:
-                end, diff = snapshot(self.runtime, container, repo_dir, cfg.container_user,
-                                     cfg.patch_source, head,
-                                     f"atrio-bench: end of step {k} ({bug.instance_id})")
+                end, diff = take_patch(self.runtime, container, repo_dir, cfg.container_user,
+                                       END_REFS[cfg.arm_kind], head)
             except ChainSWEError as e:
                 record["status"] = "capture_failed"
                 self.log.event("error", during=f"step {k} capture", error=str(e))
@@ -750,10 +838,79 @@ class ChainRun:
                            model_patch_bytes=record["model_patch_bytes"],
                            chain_tokens=tokens)
             self._write_predictions(patches)
+            ends.append((f"{step_run_id(k)}-end", end))
+            record["bundle"] = self._bundle(container, repo_dir, ends)
+            # The step's transcripts and session files were copied out by its Run; no later
+            # step may read them.
+            try:
+                _ok(self.runtime.exec(container, _sh(S_REMOVE, "session-files-remove",
+                                                     run_cfg.config_dir), user=ROOT),
+                    "removing the step's Claude Code folder")
+                self.log.event("session_files_removed", step=k, path=run_cfg.config_dir)
+            except ChainSWEError as e:
+                self.log.event("error", during=f"step {k} session files", error=str(e))
+                return {"reason": "cleanup_failed", "step": k, "error": str(e)}
             head = end
             if st["reason"] not in CONTINUE_STOPS:
                 return {"reason": st["reason"], "step": k}
         return {"reason": "chain_end", "steps": len(seq.bugs)}
+
+    def _agent_processes(self, when: dict) -> dict | None:
+        """None if no process of the agent's user is running in the container; otherwise the
+        chain's stop, logged."""
+        try:
+            r = self.runtime.exec(self._container, _sh(S_AGENT_PROCS, "agent-processes",
+                                                       self.agent_uid), user=ROOT, timeout=120)
+            if r.code != 0:
+                raise ChainSWEError(f"the process check could not run ({r.code}): "
+                                    f"{(r.stderr or r.stdout).strip()[-500:]}")
+        except Exception as e:
+            stop = {"reason": "agent_processes_unverified", **when,
+                    "error": f"{type(e).__name__}: {e}"}
+            self.log.event("error", during="process check", **when, error=stop["error"])
+            return stop
+        pids = r.stdout.split()
+        if pids:
+            stop = {"reason": "agent_processes_remain", **when, "pids": pids}
+            self.log.event("error", during="process check", **when,
+                           error=f"processes of the agent's user remain: {pids}")
+            return stop
+        self.log.event("agent_processes_checked", **when, remaining=0)
+        return None
+
+    def _bundle(self, container: str, repo_dir: str, ends: list[tuple[str, str]]) -> str:
+        """The repository, with a ref for the task's first commit and for every step's end so
+        far, into ``repo.bundle`` in the chain folder. A failure is logged and recorded; the
+        step's patch, taken already, stands."""
+        staging = self.dir / ".repo.bundle.part"
+        try:
+            out = _ok(self.runtime.exec(container, _sh(S_BUNDLE, "bundle", repo_dir,
+                                                       CHAIN_BUNDLE_PATH,
+                                                       *(f"{n}={c}" for n, c in ends)),
+                                        user=self.cfg.container_user, timeout=1800),
+                      "the chain's bundle")
+            heads = set(out.split("\n"))
+            missing = [n for n, c in ends if f"{c} {CHAIN_REFS}{n}" not in heads]
+            if missing:
+                raise ChainSWEError(f"the bundle lacks {missing}")
+            self.runtime.copy_out(container, CHAIN_BUNDLE_PATH, str(staging))
+            if self.redactor.found_in(staging.read_bytes()):
+                self.log.event("secret_found", file="repo.bundle", action="dropped: binary file")
+                raise ChainSWEError("the bundle holds the key; dropped")
+            staging.replace(self.dir / "repo.bundle")
+            self.bundle = {"file": "repo.bundle", "refs": {f"{CHAIN_REFS}{n}": c for n, c in ends}}
+            self.log.event("bundle", refs=self.bundle["refs"])
+            result = "repo.bundle"
+        except Exception as e:
+            self.log.event("error", during="bundle", error=f"{type(e).__name__}: {e}")
+            result = "failed"
+        finally:
+            staging.unlink(missing_ok=True)
+        r = self.runtime.exec(container, _sh(S_REMOVE, "bundle-remove", CHAIN_BUNDLE_PATH),
+                              user=ROOT)
+        if r.code != 0:
+            self.log.event("error", during="bundle", error="the bundle stays in the container")
+        return result
 
     def _write_predictions(self, patches: list[str]) -> None:
         rec = predictions_record(self.seq, patches, self.cfg.mode, self.cfg.model_name_or_path)

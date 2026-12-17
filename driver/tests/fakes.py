@@ -174,5 +174,8 @@ class FakeRuntime(ContainerRuntime):
         self.calls.append(("stop_and_remove", container))
         self.removed = True
 
+    def restart(self, container):
+        self.calls.append(("restart", container))
+
     def stream_calls(self) -> list[tuple]:
         return [c for c in self.calls if c[0] == "exec_stream"]

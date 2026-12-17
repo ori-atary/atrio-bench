@@ -187,10 +187,10 @@ python3 -m driver chainswe read-scores --chain-dir runs/<chain_id> --output NEW_
 
 `CHAIN.json`: `chain_id`; `dataset_file` (rows of one split: a JSONL export, one row per line, or a saved `/rows`
 answer, whose truncated rows are refused); `split` (`len_3`, `len_4`, `len_5` or `unique`: which is canonical is
-open, so it is a value, recorded); `dataset_revision` (default `dcaa484`); `continuous_id`; `arm`, `model`,
-`permission_mode`, `container_user`; `step_wall_clock_limit_s` (the runner's is 1800 per bug); `token_safety_stop`
-and `max_budget_usd`, **for the whole chain**; optional `repo_dir`, `patch_source`, `model_name_or_path`, `cli_bin`,
-`interrupt_grace_s`, `smoke_run`.
+open, so it is a value, recorded); `dataset_revision` (default `dcaa484`); `continuous_id`; `arm`, `arm_kind`
+(`atrio` or `single`: which commit a step ends at, below), `model`, `permission_mode`, `container_user`;
+`step_wall_clock_limit_s` (the runner's is 1800 per bug); `token_safety_stop` and `max_budget_usd`, **for the whole
+chain**; optional `repo_dir`, `model_name_or_path`, `cli_bin`, `interrupt_grace_s`, `smoke_run`.
 
 **Tasks.** The row's fields (`continuous_id`, `repo`, `base_commit`, `docker_image`, `source`, `bug_fixes` with
 `swebench_instance_id`, `problem_statement`, `patch`, `test_patch`, `test_cmds`, `FAIL_TO_PASS`, `PASS_TO_PASS`,
@@ -213,8 +213,16 @@ container the chain uses:
 
 A scan or a git command that fails stops the run as an error; it is never read as a clean result.
 
-**The chain.** One container for the whole chain; each step is one `Run` (unchanged), lent the container through
-`SharedContainer`, whose `stop_and_remove` does nothing; the chain removes the container at its end, in a `finally`.
+**The chain.** One container for the whole chain, its own keep-alive process running as root; each step is one
+`Run` (unchanged), lent the container through `SharedContainer`, whose `stop_and_remove` does nothing; the chain
+removes the container at its end, in a `finally`. **The end of each step:** once its `Run` has returned (its
+transcripts copied out), the container is stopped and started again through the runtime's `restart`, which ends
+every process in it (a background shell, a server, an orphan of the session's kill) and keeps its files; then no
+process of the agent's uid may be left (`/proc/<pid>/status`, as root), or the chain stops with
+`agent_processes_remain` (or `agent_processes_unverified` when the restart or the check fails), the step marked
+`unverified` and its patch not taken. Only then are the step's end commit and patch taken, the bundle made, and the
+step's Claude Code folder (its transcripts and session files) removed, so no later step can read them. The same check
+runs before every step.
 Step k starts in the workspace step k-1 left. Its prompt is the bug's `problem_statement`, verbatim, the same for
 every arm. Each step's run counts its tokens and spend from zero; the chain gives each step what is left of the
 chain's token safety stop and dollar backstop, and its own wall-clock limit. After a step stopped by `session_end`,
@@ -224,13 +232,17 @@ writes the record and the predictions, and is raised again.
 
 **Predictions.** After each step, the bug's `model_patch` is `git diff <start> <end>`, where `<start>` is the commit
 the step started at (the task's single commit for step 1, the previous step's end commit after that) and `<end>`
-the commit it ended at. With `patch_source: "working_tree"` (the default, the runner's way) the driver first commits
-everything in the working tree that is not ignored, with hooks off; with `"committed"` only what the agent committed
-on its checked-out branch counts (consult part 4: "For the single arms, it is what they committed"; which arm uses
-which is the CTO's call). `pyproject.toml`, `tox.ini`, `setup.py` and `uv.lock` at the top level are left out, as
-the runner leaves them out. Prefixes are forced to `a/` and `b/` and binary changes are kept (`--binary`), so the
-scorer's `git apply` can apply the patch. A patch that holds the key is redacted. `predictions.jsonl` holds one line
-in the runner's shape (`main.py`, `merge_agent_into_sequence`), rewritten after every step.
+the commit it ended at. Following consult part 4, "Outcome", the end commit is, for the ATRIO arm
+(`arm_kind: "atrio"`), the tip of `main`: only merged work counts; for a single arm (`"single"`), the commit it
+left checked out (`HEAD`): only what it committed counts. Nothing is added or committed by the driver, so uncommitted
+or untracked work counts for no arm. `pyproject.toml`, `tox.ini`, `setup.py` and `uv.lock` at the top level are left
+out, as the runner leaves them out. The diff's form is fixed on the command line, whatever the repository's config
+says: three lines of context, no renames, blank context lines kept, `a/` and `b/` prefixes, no external diff,
+textconv or colour, and binary changes kept (`--binary`), so the scorer's plain `git apply` can apply it. A patch
+that holds the key is redacted. `predictions.jsonl` holds one line in the runner's shape (`main.py`,
+`merge_agent_into_sequence`), rewritten after every step. `repo.bundle`, also rewritten after every step, holds the
+repository with a ref for the task's first commit (`refs/atrio-bench/task-start`) and for each step's end
+(`refs/atrio-bench/step-NN-end`), the last step's included.
 
 **Scoring.** `score-command` prints the command that runs `evaluate.py --mode sequential --test-timeout 900` on the
 chain, for a new output file; it needs Docker, the `docker` Python package and the image, so it runs on the

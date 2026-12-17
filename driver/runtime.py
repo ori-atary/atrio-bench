@@ -1,9 +1,10 @@
 """The container runtime, behind an interface.
 
 ``ContainerRuntime`` is what the run needs from a container engine: start a container from an
-image, run a command in it (to the end, or as a stream of lines), copy files in and out, stop and
-remove it. ``DockerCliRuntime`` does it with the Docker CLI (rootless Docker as user ``bench``,
-machine/README.md). The tests use a fake (driver/tests/fakes.py) and never start Docker.
+image, run a command in it (to the end, or as a stream of lines), copy files in and out, stop it
+and start it again (which ends every process in it), stop and remove it. ``DockerCliRuntime``
+does it with the Docker CLI (rootless Docker as user ``bench``, machine/README.md). The tests use
+a fake (driver/tests/fakes.py) and never start Docker.
 
 Secrets: ``secret_env`` names variables whose values must not appear on any command line. The
 Docker implementation passes them as ``-e NAME`` with no value, and puts the value only in the
@@ -89,6 +90,11 @@ class ContainerRuntime(ABC):
     @abstractmethod
     def stop_and_remove(self, container: str) -> None:
         """Stop the container and remove it."""
+
+    @abstractmethod
+    def restart(self, container: str) -> None:
+        """Stop the container, which ends every process in it, and start it again; its files
+        stay."""
 
 
 class _PopenHandle(ExecHandle):
@@ -202,3 +208,12 @@ class DockerCliRuntime(ContainerRuntime):
 
     def stop_and_remove(self, container):
         self._check([self.docker, "rm", "-f", container])
+
+    def restart(self, container):
+        # ``docker stop -t 0``: SIGKILL to the container's main process at once; once it ends,
+        # the container stops and every other process in it, those started by ``docker exec``
+        # included, ends with it. ``docker start`` runs the main process again on the same
+        # filesystem (Docker CLI reference, ``docker container stop`` and ``start``). NOT
+        # VERIFIED on the benchmark's machine: the ChainSWE integration steps check it.
+        self._check([self.docker, "stop", "-t", "0", container], timeout=300)
+        self._check([self.docker, "start", container], timeout=300)

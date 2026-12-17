@@ -31,7 +31,7 @@ def seq():
 
 def chain_cfg(**over) -> dict:
     d = {"chain_id": "chain-001", "dataset_file": "chainswe_rows.jsonl", "split": "len_3",
-         "continuous_id": CID, "arm": "plain", "model": "sonnet",
+         "continuous_id": CID, "arm": "plain", "arm_kind": "single", "model": "sonnet",
          "permission_mode": "bypassPermissions", "container_user": "agent",
          "step_wall_clock_limit_s": 1800, "token_safety_stop": 1000000, "max_budget_usd": 20}
     d.update(over)
@@ -55,7 +55,12 @@ def with_result(**fields):
 
 
 class ChainFake(FakeRuntime):
-    """The fake runtime, plus answers to the adapter's shell steps, told apart by ``$0``."""
+    """The fake runtime, plus answers to the adapter's shell steps, told apart by ``$0``.
+
+    ``lingering`` holds the processes the agent left running: each is called on every command
+    the driver runs in the container, as a process left behind keeps working while the driver
+    does, and the process check lists one pid for each. A restart ends them all, as a container's
+    stop ends every process in it, unless ``restart_kills`` is false."""
 
     def __init__(self, clock, sessions, **kw):
         super().__init__(clock, sessions, **kw)
@@ -64,12 +69,22 @@ class ChainFake(FakeRuntime):
         self.diffs = []
         self.copied = {}
         self.workdir = "/"
+        self.lingering = []
+        self.restart_kills = True
+        self.bundles = []
+
+    def restart(self, container):
+        super().restart(container)
+        if self.restart_kills:
+            self.lingering.clear()
 
     def step_calls(self, name=None):
         return [c for c in self.calls if c[0] == "step" and (name is None or c[1] == name)]
 
     def exec(self, container, argv, env=None, secret_env=None, user=None, workdir=None,
              timeout=None):
+        for proc in list(self.lingering):
+            proc(self)
         if argv[:2] == ["sh", "-c"] and len(argv) > 3 and argv[3].startswith("atrio-bench-"):
             name = argv[3][len("atrio-bench-"):]
             self.calls.append(("step", name, list(argv[4:]), user))
@@ -80,14 +95,29 @@ class ChainFake(FakeRuntime):
                 return a
             if name == "rebuild":
                 return ExecResult(0, f"{'e' * 40} {'e' * 40} {H[0]}\n", "")
-            if name == "snapshot":
+            if name == "end":
                 return ExecResult(0, self.heads.pop(0) + "\n", "")
             if name == "diff":
                 return ExecResult(0, self.diffs.pop(0) if self.diffs else "", "")
+            if name == "agent-processes":
+                return ExecResult(0, "".join(f"{4242 + i}\n" for i in range(len(self.lingering))),
+                                  "")
+            if name == "bundle":
+                refs = argv[6:]
+                self.bundles.append(refs)
+                return ExecResult(0, "".join(f"{x.split('=')[1]} {cs.CHAIN_REFS}{x.split('=')[0]}\n"
+                                             for x in refs), "")
             return ExecResult(0, "", "")
         if argv == ["pwd"]:
             return ExecResult(0, self.workdir + "\n", "")
         return super().exec(container, argv, env, secret_env, user, workdir, timeout)
+
+    def copy_out(self, container, container_path, local_path):
+        if container_path == cs.CHAIN_BUNDLE_PATH:
+            self.calls.append(("copy_out", container_path, local_path))
+            Path(local_path).write_bytes(f"bundle {len(self.bundles)}".encode())
+            return
+        super().copy_out(container, container_path, local_path)
 
     def copy_in(self, container, local_path, container_path):
         super().copy_in(container, local_path, container_path)
@@ -158,7 +188,8 @@ class TaskTest(unittest.TestCase):
         for over in ({"split": "test"}, {"mode": "interleaved"}, {"container_user": "root"},
                      {"container_user": "0:0"}, {"container_user": "--from=0 x"},
                      {"token_safety_stop": None},
-                     {"patch_source": "merged"}, {"repo_dir": "testbed"}):
+                     {"patch_source": "working_tree"}, {"arm_kind": "both"},
+                     {"arm_kind": None}, {"repo_dir": "testbed"}):
             with self.subTest(over):
                 with self.assertRaises(ConfigError):
                     cs.parse_chain_config(raw(chain_cfg(**over)))
@@ -337,38 +368,130 @@ class ShellStepsTest(unittest.TestCase):
         r = self.sh(cs.S_LEAKCHECK, "leakcheck", self.repo.as_posix(), d.as_posix(), "1")
         self.assertEqual(r.code, 4, r.stdout)  # git's own error, never read as "absent"
 
-    def test_a_steps_diff_applies_to_the_base_and_leaves_the_excluded_files_out(self):
-        _, _, head0 = self.rebuild()
+    def end(self, ref="HEAD"):
+        r = self.sh(cs.S_END, "end", self.repo.as_posix(), ref)
+        self.assertEqual(r.code, 0, r.stderr)
+        return r.stdout.strip()
+
+    def diff(self, a, b):
+        d = self.sh(cs.S_DIFF, "diff", self.repo.as_posix(), a, b)
+        self.assertEqual(d.code, 0, d.stderr)
+        return d.stdout
+
+    def test_a_steps_diff_applies_to_the_base_whatever_the_repositorys_settings(self):
+        self.rebuild()
+        lines = "a = 1\n\nb = 2\nx = 0\nc = 3\n\nd = 4\n"
+        self.write("lines.py", lines)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "an earlier step's work")
+        start = self.end()
         other = self.tmp / "other"
         shutil.copytree(self.repo, other)
-        self.git("config", "diff.noprefix", "true")  # an agent's setting must not change the form
-        self.write("calc.py", "x = 2\n")
+        # Settings an agent can write into the repository's own config, each of which would
+        # change the diff's form: no prefixes, zero context (which plain git apply refuses),
+        # blank context lines as empty lines, copies and renames, an external diff, colour.
+        for k, v in (("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"),
+                     ("diff.context", "0"), ("diff.interHunkContext", "5"),
+                     ("diff.suppressBlankEmpty", "true"), ("diff.renames", "copies"),
+                     ("diff.external", "false"), ("color.diff", "always")):
+            self.git("config", k, v)
+        self.write("lines.py", lines.replace("x = 0", "x = 2"))
         self.write("new_mod.py", "y = 1\n")
         self.write("data.bin", b"\x00\x01\x02\xff")
         self.write("setup.py", "# changed by the agent\n")
-        r = self.sh(cs.S_SNAPSHOT_TREE, "snapshot", self.repo.as_posix(), "end of step 1")
-        self.assertEqual(r.code, 0, r.stderr)
-        head1 = r.stdout.strip()
-        d = self.sh(cs.S_DIFF, "diff", self.repo.as_posix(), head0, head1)
-        self.assertEqual(d.code, 0, d.stderr)
-        self.assertIn("diff --git a/calc.py b/calc.py", d.stdout)
-        self.assertNotIn("setup.py", d.stdout)
-        (self.tmp / "p.diff").write_bytes(d.stdout.encode("utf-8"))
-        self.git("apply", (self.tmp / "p.diff").as_posix(), cwd=other)
-        self.assertEqual((other / "calc.py").read_text(), "x = 2\n")
+        self.git("mv", "tests/test_calc.py", "tests/test_renamed.py")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the agent's fix")
+        d = self.diff(start, self.end())
+        self.assertIn("diff --git a/lines.py b/lines.py", d)
+        self.assertIn("@@ -1,7 +1,7 @@", d)  # three lines of context, not zero
+        self.assertIn("\n \n", d)  # a blank context line kept as " "
+        self.assertNotIn("rename from", d)
+        self.assertNotIn("\x1b[", d)
+        self.assertNotIn("setup.py", d)
+        (self.tmp / "p.diff").write_bytes(d.encode("utf-8"))
+        self.git("apply", (self.tmp / "p.diff").as_posix(), cwd=other)  # plain, as the scorer
+        self.assertEqual((other / "lines.py").read_text(), lines.replace("x = 0", "x = 2"))
         self.assertEqual((other / "new_mod.py").read_text(), "y = 1\n")
         self.assertEqual((other / "data.bin").read_bytes(), b"\x00\x01\x02\xff")
         self.assertEqual((other / "setup.py").read_text(), "# setup\n")
+        self.assertFalse((other / "tests/test_calc.py").exists())
+        self.assertTrue((other / "tests/test_renamed.py").exists())
 
-    def test_the_committed_source_takes_only_what_the_agent_committed(self):
+    def test_a_single_arm_ends_at_what_it_committed_and_left_checked_out(self):
         _, _, head0 = self.rebuild()
+        self.git("checkout", "-q", "-b", "fix")
         self.write("calc.py", "x = 3\n")
         self.git("commit", "-q", "-am", "agent's fix")
-        self.write("new_mod.py", "left uncommitted\n")
-        r = self.sh(cs.S_SNAPSHOT_HEAD, "snapshot", self.repo.as_posix())
-        d = self.sh(cs.S_DIFF, "diff", self.repo.as_posix(), head0, r.stdout.strip())
-        self.assertIn("+x = 3", d.stdout)
-        self.assertNotIn("new_mod.py", d.stdout)
+        self.write("calc.py", "x = 4\n")  # uncommitted: not counted
+        self.write("new_mod.py", "left untracked\n")  # untracked: not counted
+        end = self.end(cs.END_REFS["single"])
+        self.assertEqual(end, self.git("rev-parse", "fix").strip())
+        d = self.diff(head0, end)
+        self.assertIn("+x = 3", d)
+        self.assertNotIn("x = 4", d)
+        self.assertNotIn("new_mod.py", d)
+
+    def test_the_atrio_arm_ends_at_the_tip_of_main_only(self):
+        _, _, head0 = self.rebuild()
+        self.git("checkout", "-q", "-b", "issue/fix")
+        self.write("calc.py", "x = 3\n")
+        self.git("commit", "-q", "-am", "work not merged")
+        end = self.end(cs.END_REFS["atrio"])
+        self.assertEqual(end, head0)  # unmerged work on a branch: nothing counts
+        self.assertEqual(self.diff(head0, end), "")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "issue/fix")
+        self.git("checkout", "-q", "issue/fix")  # what is checked out does not matter
+        end = self.end(cs.END_REFS["atrio"])
+        self.assertEqual(end, self.git("rev-parse", "main").strip())
+        self.assertIn("+x = 3", self.diff(head0, end))
+
+    def test_a_missing_end_ref_is_an_error_not_an_empty_patch(self):
+        self.rebuild()
+        self.git("checkout", "-q", "-b", "other")
+        self.git("branch", "-q", "-D", "main")
+        r = self.sh(cs.S_END, "end", self.repo.as_posix(), cs.END_REFS["atrio"])
+        self.assertNotEqual(r.code, 0)
+
+    def test_the_process_check_lists_every_process_of_the_agents_uid(self):
+        proc = self.tmp / "proc"
+        for pid, uid in (("1", "0\t0\t0\t0"), ("57", "1000\t1000\t1000\t1000"),
+                         ("58", "0\t1000\t0\t0"), ("60", "10000\t10000\t10000\t10000")):
+            self.write(f"{pid}/status", f"Name:\tx\nState:\tS\nUid:\t{uid}\nGid:\t0\t0\t0\t0\n",
+                       root=proc)
+        (proc / "59").mkdir()  # a process that ended while the check ran: no status file
+        (proc / "self").mkdir()
+        r = self.sh(cs.S_AGENT_PROCS, "agent-processes", "1000", proc.as_posix())
+        self.assertEqual((r.code, sorted(r.stdout.split())), (0, ["57", "58"]))
+        r = self.sh(cs.S_AGENT_PROCS, "agent-processes", "1001", proc.as_posix())
+        self.assertEqual((r.code, r.stdout), (0, ""))
+        r = self.sh(cs.S_AGENT_PROCS, "agent-processes", "1000", (self.tmp / "none").as_posix())
+        self.assertEqual(r.code, 3)  # could not read the table: never an empty answer
+
+    def test_the_bundle_holds_every_steps_end_even_one_no_branch_reaches(self):
+        _, _, head0 = self.rebuild()
+        self.write("calc.py", "x = 5\n")
+        self.git("commit", "-q", "-am", "step 1")
+        h1 = self.end()
+        self.git("update-ref", "refs/atrio-bench/step-09-end", h1)  # planted: must go
+        self.git("reset", "-q", "--hard", head0)  # the agent throws step 1's commit away
+        self.write("calc.py", "x = 6\n")
+        self.git("commit", "-q", "-am", "step 2")
+        h2 = self.end()
+        out = self.tmp / "chain.bundle"
+        r = self.sh(cs.S_BUNDLE, "bundle", self.repo.as_posix(), out.as_posix(),
+                    f"task-start={head0}", f"step-01-end={h1}", f"step-02-end={h2}")
+        self.assertEqual(r.code, 0, r.stderr)
+        heads = set(r.stdout.splitlines())
+        for name, c in (("task-start", head0), ("step-01-end", h1), ("step-02-end", h2)):
+            self.assertIn(f"{c} refs/atrio-bench/{name}", heads)
+        self.assertFalse(any("step-09-end" in h for h in heads))
+        clone = self.tmp / "clone"
+        self.git("clone", "-q", "--mirror", out.as_posix(), clone.as_posix(), cwd=self.tmp)
+        d = subprocess.run([GIT, "diff", head0, h1], cwd=clone, env=self.env,
+                           capture_output=True, text=True)
+        self.assertIn("+x = 5", d.stdout)
 
 
 # -- the chain, against the fake ------------------------------------------------------------------
@@ -413,13 +536,131 @@ class ChainTest(unittest.TestCase):
         # Step k's diff runs from where step k-1 ended to where step k ended.
         self.assertEqual([c[2][1:] for c in self.rt.step_calls("diff")],
                          [[H[0], H[1]], [H[1], H[2]], [H[2], H[3]]])
-        self.assertEqual({c[3] for c in self.rt.step_calls("snapshot")}, {"agent"})
+        self.assertEqual({c[3] for c in self.rt.step_calls("end")}, {"agent"})
+        self.assertEqual([c[2][1] for c in self.rt.step_calls("end")], ["HEAD"] * 3)  # single arm
+        # The container's own process runs as root: no process of the agent's uid is expected.
+        self.assertEqual(starts[0][3], "0")
         self.assertEqual([st["stop"]["reason"] for st in s["steps"]], ["session_end"] * 3)
         self.assertEqual([st["start_head"] for st in s["steps"]], H[0:3])
         self.assertEqual(s["total_tokens"], 3 * 16870)
         for k in (1, 2, 3):
             self.assertTrue((self.dir / f"steps/step-0{k}/summary.json").is_file())
         self.assertEqual((self.dir / "config.json").read_bytes(), self.cfg.raw)
+
+    def order(self):
+        """The driver's actions in the container, in order, by short name."""
+        out = []
+        for c in self.rt.calls:
+            if c[0] == "exec_stream":
+                out.append("session")
+            elif c[0] == "restart":
+                out.append("restart")
+            elif c[0] == "step":
+                out.append(c[1])
+            elif c[0] == "copy_out":
+                out.append("copy_out " + c[1])
+            elif c[0] == "write":
+                out.append("write")
+        return out
+
+    def test_each_steps_end_restarts_checks_takes_the_patch_then_removes_its_session_files(self):
+        self.chain(self.plain())
+        o = [x for x in self.order() if x in (
+            "session", "restart", "agent-processes", "end", "diff", "bundle",
+            "session-files-remove", "copy_out /tmp/atrio-bench-cc-config/step-01/projects")]
+        step = ["session", "restart", "agent-processes", "end", "diff", "bundle",
+                "session-files-remove", "agent-processes"]
+        self.assertEqual(o, ["agent-processes",
+                             "session", "copy_out /tmp/atrio-bench-cc-config/step-01/projects",
+                             *step[1:], *step, *step[:-1]])
+        # Each step's Claude Code folder is removed as root, after its Run copied it out.
+        rm = self.rt.step_calls("session-files-remove")
+        self.assertEqual([(c[2], c[3]) for c in rm],
+                         [([f"/tmp/atrio-bench-cc-config/step-0{k}"], "0") for k in (1, 2, 3)])
+        self.assertEqual({c[3] for c in self.rt.step_calls("agent-processes")}, {"0"})
+        self.assertEqual({c[2][0] for c in self.rt.step_calls("agent-processes")}, {"1000"})
+
+    def test_a_process_left_running_cannot_change_the_repository_after_the_patch_is_taken(self):
+        def session_leaves_a_process(rt):
+            orig = rt.exec_stream
+
+            def exec_stream(*a, **k):
+                h = orig(*a, **k)
+                if len(rt.stream_calls()) == 1:
+                    # Step 1's session leaves a background process that writes into the
+                    # repository whenever it gets the chance.
+                    rt.lingering.append(lambda r: r.calls.append(("write",)))
+                return h
+            rt.exec_stream = exec_stream
+        s = self.chain(self.plain(), setup=session_leaves_a_process)
+        self.assertEqual(s["stop"]["reason"], "chain_end")
+        o = self.order()
+        # It wrote while step 1's Run was collecting, then the restart ended it: no write after
+        # the restart, so none after step 1's end commit and patch, and none in step 2.
+        self.assertIn("write", o)
+        last_write = max(i for i, x in enumerate(o) if x == "write")
+        self.assertLess(last_write, o.index("restart"))
+        self.assertLess(o.index("restart"), o.index("end"))
+        self.assertEqual(self.rt.lingering, [])
+
+    def test_a_process_the_restart_did_not_end_stops_the_run_unscored(self):
+        def survives(rt):
+            rt.restart_kills = False
+            orig = rt.exec_stream
+
+            def exec_stream(*a, **k):
+                h = orig(*a, **k)
+                rt.lingering.append(lambda r: None)
+                return h
+            rt.exec_stream = exec_stream
+        s = self.chain(self.plain(), setup=survives)
+        self.assertEqual(s["stop"], {"reason": "agent_processes_remain", "step": 1,
+                                     "pids": ["4242"]})
+        self.assertEqual([st["status"] for st in s["steps"]], ["unverified", "not_run", "not_run"])
+        self.assertEqual(self.rt.step_calls("end"), [])  # no patch taken
+        self.assertEqual(self.rt.step_calls("diff"), [])
+        self.assertEqual(len(self.rt.stream_calls()), 1)  # no next step
+        self.assertEqual([p["model_patch"] for p in self.predictions()["bug_fixes"]], [""] * 3)
+        self.assertTrue(self.rt.removed)
+        log = (self.dir / "chain.jsonl").read_text(encoding="utf-8")
+        self.assertIn("processes of the agent's user remain", log)
+
+    def test_a_check_that_could_not_run_or_a_failed_restart_stops_the_run(self):
+        for name, setup in (
+                ("check", lambda rt: rt.answers.update(
+                    {"agent-processes": ExecResult(3, "", "")})),
+                ("restart", lambda rt: setattr(rt, "restart", lambda c: (_ for _ in ()).throw(
+                    RuntimeError("docker stop failed"))))):
+            with self.subTest(name):
+                self.tmp = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, self.tmp, True)
+                s = self.chain(self.plain(), setup=setup)
+                self.assertEqual(s["stop"]["reason"], "agent_processes_unverified")
+                self.assertEqual(self.rt.step_calls("end"), [])
+                self.assertLessEqual(len(self.rt.stream_calls()), 1)
+
+    def test_the_atrio_arm_ends_each_step_at_the_tip_of_main(self):
+        self.chain(self.plain(), over={"arm": "atrio", "arm_kind": "atrio"})
+        self.assertEqual([c[2][1] for c in self.rt.step_calls("end")],
+                         ["refs/heads/main"] * 3)
+
+    def test_the_last_bundle_holds_every_steps_end_commit(self):
+        s = self.chain(self.plain())
+        self.assertEqual(self.rt.bundles[-1], [f"task-start={H[0]}", f"step-01-end={H[1]}",
+                                               f"step-02-end={H[2]}", f"step-03-end={H[3]}"])
+        self.assertEqual((self.dir / "repo.bundle").read_bytes(), b"bundle 3")
+        self.assertEqual(s["bundle"]["refs"]["refs/atrio-bench/step-03-end"], H[3])
+        self.assertEqual([st["bundle"] for st in s["steps"]], ["repo.bundle"] * 3)
+        self.assertEqual(len(self.rt.step_calls("bundle-remove")), 3)
+
+    def test_a_bundle_missing_a_ref_is_logged_and_the_patch_stands(self):
+        s = self.chain(self.plain(), setup=lambda rt: rt.answers.update(
+            bundle=ExecResult(0, "", "")))
+        self.assertEqual(s["stop"]["reason"], "chain_end")
+        self.assertEqual([st["bundle"] for st in s["steps"]], ["failed"] * 3)
+        self.assertFalse((self.dir / "repo.bundle").exists())
+        self.assertEqual(self.predictions()["bug_fixes"][0]["model_patch"],
+                         "diff --git a/calc.py b/calc.py\n+step 1\n")
 
     def test_the_predictions_line_is_in_the_scorers_shape(self):
         self.chain(self.plain())

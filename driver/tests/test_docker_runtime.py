@@ -65,6 +65,12 @@ class DockerCliRuntimeTest(unittest.TestCase):
         self.assertEqual(cmds[2], ["docker", "cp", "c1:/tmp/y", "out.txt"])
         self.assertEqual(cmds[3], ["docker", "rm", "-f", "c1"])
 
+    def test_restart_stops_at_once_then_starts_the_same_container(self):
+        rec = Recorder()
+        DockerCliRuntime(run=rec.run, popen=rec.popen).restart("c1")
+        self.assertEqual([c for c, _ in rec.calls], [["docker", "stop", "-t", "0", "c1"],
+                                                     ["docker", "start", "c1"]])
+
 
 if __name__ == "__main__":
     unittest.main()
