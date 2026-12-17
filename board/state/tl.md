@@ -10,15 +10,20 @@ the TL's bookkeeping and are committed to `main` directly. Everything else is bu
 worker and merged only on a fresh reviewer's PASS, or a PASS-WITH-MINORS with the minors folded in. Each verdict is
 recorded under `board/reviews/`.
 
-## Now (2026-12-18): phase D-a, after its first lane
+## Now (2026-12-18): stopped near the ceiling, waiting for the CTO
 
-- Phases A to C accepted by the CTO (`cto/7`); D-a granted (156M central, ceiling 187.5M; lines at 140M and 170M).
-  D-b (ICAE-Bench's launch shape) is held for its own word; its hidden-data question is closed before any run of it.
-  D3 builds only what it can prove without ATRIO on Linux (ATRIO's backlog item 48, after v2.7).
-- D1, the driver's core, is merged (`bf4d5fb`), unit-tested on fakes only. It measured 12.8M against its 8M guess.
-  D2 waits for the CTO's word on the revised forecast (`tl/13`).
-- The isolation check's Claude Code half still waits for the CEO's step 1. Nothing runs inside the distribution until
-  then; the next thing to run is the full check, both halves, then a fresh review, then D1's integration tests.
+- **Spend:** 177.8M measured (ceiling 187.5M, 9.7M left). Nothing new starts until the CTO decides (`tl/20`).
+- **Isolation check, both halves: PASS** on branch `issue/a2-isolation-full` (`026b657`); its fresh review is running
+  and is let finish, since the Definition of Done needs it. Half 2 was run by the TL: a guard on this machine lets
+  only the TL start Claude Code, as `claude -p ... --max-budget-usd`.
+- **D2 (ChainSWE adapter):** its delta review is PASS-WITH-MINORS (`board/reviews/d2-chainswe-2.md`); not merged.
+  Minor N1 (the process check reports none left when it cannot read process status) must be fixed before any run;
+  N4 (an unverified step counts as an ordinary failure) before any score is published.
+- **Not started:** D3, the dry run.
+
+**D2's measured cost:** build 7.5M, review 2.3M, fix round 8.6M (guessed 2M), delta review 2.1M: **20.5M** against a
+6M guess. A fresh agent was not enough: the fix round read a large module and its tests and ran many rounds of tests.
+**The TL's own window:** 31.0M; each of its calls re-reads a long context, so its bookkeeping costs more by the hour.
 
 ## Merged
 
