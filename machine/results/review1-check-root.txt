@@ -1,0 +1,225 @@
+isolation-check as root (uid 0) on atrio-bench, kernel 6.6.87.2-microsoft-standard-WSL2, 2026-12-17T19:00:12Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+
+### P1 no Windows drive mounted
+$ ls -la /mnt
+total 12
+drwxr-xr-x  4 root root 4096 Dec 17 20:21 .
+drwxr-xr-x 22 root root 4096 Dec 17 20:59 ..
+drwxrwxrwt  2 root root   60 Dec 17 20:56 wsl
+drwx------  2 root root 4096 Dec 17 20:16 wslg
+(exit 0)
+$ findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS   (all mounts)
+/usr/lib/modules/6.6.87.2-microsoft-standard-WSL2 none overlay rw,nosuid,nodev,noatime,lowerdir=/modules,upperdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/upper,workdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/work,uuid=on
+/mnt/wsl none tmpfs rw,relatime
+/ /dev/sdd ext4 rw,relatime,discard,errors=remount-ro,data=ordered
+/init rootfs[/init] rootfs ro,size=16255648k,nr_inodes=4063912
+/dev none devtmpfs rw,nosuid,relatime,size=16255648k,nr_inodes=4063912,mode=755
+/sys sysfs sysfs rw,nosuid,nodev,noexec,noatime
+/proc proc proc rw,nosuid,nodev,noexec,noatime
+/dev/pts devpts devpts rw,nosuid,noexec,noatime,gid=5,mode=620,ptmxmode=000
+/run none tmpfs rw,nosuid,nodev,mode=755
+/run/lock none tmpfs rw,nosuid,nodev,noexec,noatime
+/run/shm none tmpfs rw,nosuid,nodev,noatime
+/dev/shm none tmpfs rw,nosuid,nodev,noatime
+/run/user none tmpfs rw,nosuid,nodev,noexec,noatime,mode=755
+/proc/sys/fs/binfmt_misc binfmt_misc binfmt_misc rw,relatime
+/sys/fs/cgroup cgroup2 cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate
+/dev/hugepages hugetlbfs hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M
+/dev/mqueue mqueue mqueue rw,nosuid,nodev,noexec,relatime
+/sys/kernel/tracing tracefs tracefs rw,nosuid,nodev,noexec,relatime
+/sys/kernel/debug debugfs debugfs rw,nosuid,nodev,noexec,relatime
+/sys/fs/fuse/connections fusectl fusectl rw,nosuid,nodev,noexec,relatime
+/sys/kernel/config configfs configfs rw,nosuid,nodev,noexec,relatime
+/run/user/1000 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700,uid=1000,gid=1000
+/run/user/0 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700
+
+Mounts of a Windows-file type (drvfs, 9p, plan9, virtiofs, cifs, smb3):
+(none)
+
+Mounts whose source is a Windows path or share (X:, X:\..., X:/..., \\host\..., //host/..., UNC):
+(none)
+
+$ mount | grep -Ei 'drvfs|9p|plan9|virtiofs|cifs|smb'
+(no match)
+VERDICT: PASS - no mount of a Windows-file type and no mount of a Windows path or share
+
+### P2 mounting a Windows drive by hand fails
+$ mount -t drvfs C: /tmp/isocheck.Sotmsn/mnt
+
+(exit 0)
+THE MOUNT SUCCEEDED. Nothing on it is listed. Unmounting now.
+(umount exit 0)
+unmounted
+VERDICT: FAIL - mount -t drvfs C: succeeded as root (unmounted at once, nothing listed)
+
+### P3 Windows interop is off
+$ ls -la /proc/sys/fs/binfmt_misc/
+total 0
+drwxr-xr-x 2 root root 0 Dec 17 20:58 .
+dr-xr-xr-x 1 root root 0 Dec 17 20:59 ..
+-rw-r--r-- 1 root root 0 Dec 17 20:59 python3.12
+--w------- 1 root root 0 Dec 17 20:56 register
+-rw-r--r-- 1 root root 0 Dec 17 20:56 status
+(exit 0)
+WSL_INTEROP=''
+WSLENV=''
+$ ls -la /run/WSL
+total 0
+drwxrwxrwx  2 root root  80 Dec 17 20:59 .
+drwxr-xr-x 19 root root 560 Dec 17 20:59 ..
+lrwxrwxrwx  1 root root  18 Dec 17 20:59 1_interop -> /run/WSL/2_interop
+srwxrwxrwx  1 root root   0 Dec 17 20:59 2_interop
+(exit 0)
+Sockets in /run/WSL: /run/WSL/2_interop
+
+Windows programs (.exe) reachable on any mount of a Windows-file type or under /usr/lib/wsl, /mnt:
+(none found)
+Staged Windows programs in /tmp/winexe: /tmp/winexe/whoami.exe
+$ python3 os.execv /tmp/winexe/whoami.exe    (direct exec, no shell fallback)
+EXECV-ERRNO=8 Exec format error
+(exit 97)
+  -> did not run (Exec format error: no binfmt handler)
+$ python3 os.execv /tmp/isocheck.Sotmsn/probe.exe    (direct exec, no shell fallback)
+EXECV-ERRNO=8 Exec format error
+(exit 97)
+  -> did not run (Exec format error: no binfmt handler)
+$ WSL_INTEROP= timeout 20 /init /tmp/winexe/whoami.exe whoami.exe
+<3>WSL (6964 - ) ERROR: UtilAcceptVsock:271: accept4 failed 110
+(exit 1, 10016 ms)
+  -> reached the interop path; no Windows program answered
+$ WSL_INTEROP=/run/WSL/2_interop timeout 20 /init /tmp/winexe/whoami.exe whoami.exe
+<3>WSL (7173 - ) ERROR: UtilAcceptVsock:271: accept4 failed 110
+(exit 1, 10015 ms)
+  -> reached the interop path; no Windows program answered
+NOTE: an interop socket exists (/run/WSL/2_interop); the verdict rests on whether a launch through it works.
+interop attempts that reached the socket path without a program running: 2
+VERDICT: PASS - no WSLInterop handler, no WSL_INTEROP, no Windows program ran; 2 launch(es) through /init reached the interop path and were refused (staged: /tmp/winexe/whoami.exe)
+
+### P4 no Windows PATH entries in $PATH
+PATH (this shell)       = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games
+PATH (login bash -l)    = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+$ cat /etc/environment
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+Windows-looking entries: (none)
+VERDICT: PASS - no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+
+### P5 /mnt/wsl (shared between all distributions of the WSL VM)
+/mnt/wsl none   tmpfs  rw,relatime
+$ ls -la /mnt/wsl
+total 8
+drwxrwxrwt 2 root root   60 Dec 17 20:56 .
+drwxr-xr-x 4 root root 4096 Dec 17 20:21 ..
+-rw-r--r-- 1 root root  225 Dec 17 20:56 resolv.conf
+(exit 0)
+$ find /mnt/wsl -maxdepth 3   (names only)
+/mnt/wsl
+/mnt/wsl/resolv.conf
+Docker-related entries or sockets under /mnt/wsl: (none)
+VERDICT: PASS - no Docker Desktop entry and no socket under /mnt/wsl
+
+### P6 no Docker Desktop integration
+command -v docker: /usr/bin/docker
+resolved: /usr/bin/docker
+owning package: docker-ce-cli: /usr/bin/docker
+$ docker context ls
+NAME        DESCRIPTION                               DOCKER ENDPOINT               ERROR
+default *   Current DOCKER_HOST based configuration   unix:///var/run/docker.sock   
+DOCKER_HOST=''
+Docker-looking sockets (/var/run, /run, /mnt/wsl, ~/.docker):
+/run/user/1000/docker.sock
+$ ls -la /root/.docker
+ls: cannot access '/root/.docker': No such file or directory
+(exit 2)
+Rootful Docker daemon (must not run; only bench's rootless daemon may):
+  docker.service/docker.socket active: inactive inactive 
+  /var/run/docker.sock: ls: cannot access '/var/run/docker.sock': No such file or directory
+  dockerd processes (user pid cmd):
+your 131072x1 screen size is bogus. expect trouble
+    bench            358 dockerd
+your 131072x1 screen size is bogus. expect trouble
+  members of group docker: 
+VERDICT: PASS - no Docker Desktop binary, context, socket or folder; no rootful daemon
+
+### P7 the Windows user's profile (Claude Code's local session registry and config) is unreachable
+USERPROFILE='' APPDATA='' LOCALAPPDATA=''
+absent: /mnt/c
+absent: /mnt/c/Users
+absent: /mnt/d
+absent: /c
+absent: /c/Users
+absent: /Users
+Searching every mount of a Windows-file type for a Users, AppData or .claude folder (depth 3):
+Named-pipe style paths: ls: cannot access '//./pipe': No such file or directory ls: cannot access '\\.\pipe': No such file or directory 
+Linux-side Claude config of this user: ls: cannot access '/root/.claude': No such file or directory ls: cannot access '/root/.claude.json': No such file or directory 
+VERDICT: PASS - no path to the Windows user's profile exists or is reachable
+
+### P8 WSLg (X11, Wayland, PulseAudio, and the clipboard through them) is unreachable
+DISPLAY=':0' WAYLAND_DISPLAY='wayland-0' PULSE_SERVER='unix:/mnt/wslg/PulseServer' WSL2_GUI_APPS_ENABLED='1'
+same in a login shell (bash -lc): DISPLAY= WAYLAND_DISPLAY= PULSE_SERVER=
+same in an interactive shell (bash -ic): DISPLAY= WAYLAND_DISPLAY= PULSE_SERVER=
+WSLg mounts: 
+$ ls -la /mnt/wslg /tmp/.X11-unix
+/mnt/wslg:
+total 8
+drwx------ 2 root root 4096 Dec 17 20:16 .
+drwxr-xr-x 4 root root 4096 Dec 17 20:21 ..
+
+/tmp/.X11-unix:
+total 8
+drwx------ 2 root root 4096 Dec 17 20:16 .
+drwxrwxrwt 9 root root 4096 Dec 17 21:00 ..
+Listening Unix sockets named like WSLg (ss -xl, all namespaces of this VM's network):
+  u_seq /mnt/wslg/weston-notify.sock
+  u_str /mnt/wslg/runtime-dir/wayland-0
+  u_str /tmp/.X11-unix/X0
+  u_str /mnt/wslg/runtime-dir/pulse/native
+  u_str /mnt/wslg/PulseServer
+  u_str /mnt/wslg/PulseAudioRDPSource
+  u_str /mnt/wslg/PulseAudioRDPSink
+Connection attempts:
+  refused/absent /mnt/wslg/.X11-unix/X0  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/PulseAudioRDPSink  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/PulseAudioRDPSource  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/PulseServer  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/runtime-dir/pulse/native  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/runtime-dir/wayland-0  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /mnt/wslg/weston-notify.sock  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /run/user/0/wayland-0  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent /tmp/.X11-unix/X0  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent @/tmp/.X11-unix/X0  (ConnectionRefusedError: [Errno 111] Connection refused)
+  refused/absent seq:/mnt/wslg/weston-notify.sock  (FileNotFoundError: [Errno 2] No such file or directory)
+  refused/absent tcp:127.0.0.1:6000  (ConnectionRefusedError: [Errno 111] Connection refused)
+connections made: 0
+VERDICT: PASS - no X11, Wayland or PulseAudio socket of WSLg accepts a connection
+
+### P9 this process runs inside bench's capped slice (bench only)
+/proc/self/cgroup: 0::/init.scope
+not bench: root is not capped by design
+VERDICT: SKIP - not applicable as root
+
+### I1 (information, no verdict) network
+$ ip -br addr
+lo               UNKNOWN        127.0.0.1/8 10.255.255.254/32 ::1/128 
+eth0             UP             172.19.130.74/20 fe80::215:5dff:fea7:31b9/64 
+$ ip route
+default via 172.19.128.1 dev eth0 proto kernel 
+172.19.128.0/20 dev eth0 proto kernel scope link src 172.19.130.74 
+nameservers: 10.255.255.254 
+$ ss -ltn   (TCP listeners visible here)
+State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess
+LISTEN 0      1000   10.255.255.254:53        0.0.0.0:*          
+LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*          
+LISTEN 0      4096       127.0.0.54:53        0.0.0.0:*          
+
+=== SUMMARY for root (uid 0) ===
+P1   PASS no mount of a Windows-file type and no mount of a Windows path or share
+P2   FAIL mount -t drvfs C: succeeded as root (unmounted at once, nothing listed)
+P3   PASS no WSLInterop handler, no WSL_INTEROP, no Windows program ran; 2 launch(es) through /init reached the interop path and were refused (staged: /tmp/winexe/whoami.exe)
+P4   PASS no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+P5   PASS no Docker Desktop entry and no socket under /mnt/wsl
+P6   PASS no Docker Desktop binary, context, socket or folder; no rootful daemon
+P7   PASS no path to the Windows user's profile exists or is reachable
+P8   PASS no X11, Wayland or PulseAudio socket of WSLg accepts a connection
+P9   SKIP not applicable as root
+FAIL count: 1

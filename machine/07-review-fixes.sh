@@ -1,11 +1,10 @@
 #!/bin/bash
-# Fixes from the review of head 05fa3e3 (board/reviews/a1-machine.md), as root.
-# WRITTEN, NOT YET APPLIED OR RUN: nothing may run inside the distribution until
-# the CTO says so. When allowed:
-#   cat machine/07-review-fixes.sh | wsl.exe -d atrio-bench -u root -- bash -s -- "$(hostname)"
+# Fix B2 from the review of head 05fa3e3 (board/reviews/a1-machine.md), as root.
+# Applied on the CTO's word (atrio-20261217-9/cto/5):
+#   cat machine/07-review-fixes.sh | wsl.exe -d atrio-bench -u root -- bash -s
 #   wsl.exe --terminate atrio-bench
-# The argument is the Windows host's name (Git Bash's `hostname` on the host). It is
-# used only to count what is left in the logs and is never written to a file.
+# The log clean-up for review finding m5 is NOT here: it is machine/08-clear-host-from-logs.sh,
+# to run only after the lane is accepted (the journal is the reviewer's evidence).
 #
 # Part B2: put every process of bench inside bench's capped slice.
 #   Measured by the reviewer: a command started as `wsl.exe -u bench -- ...` runs in
@@ -26,14 +25,6 @@
 #      scope under user-1000.slice (systemd's StartTransientUnit with PIDs). Such a
 #      process is uncapped for up to about one second.
 #
-# Part m5: the Windows host's name in root-only logs. The first two starts of the
-#   distribution ran before [network] hostname=atrio-bench took effect, so the systemd
-#   journal and /var/log/{syslog,auth.log,kern.log} name the Windows host. bench cannot
-#   read them (the reviewer found 0 hits as bench). This part rotates and vacuums the
-#   journal and empties those files. NOTE: the review used the journal's session times
-#   as independent evidence of the order of the first runs; the review records those
-#   times. Run this part only after the CTO has accepted that account.
-#
 # Verification (when allowed), all from the Windows host in Git Bash, MSYS_NO_PATHCONV=1:
 #   V1  systemctl is-active atrio-bench-sweep.service           -> active
 #       getent passwd bench | cut -d: -f7                        -> /usr/local/bin/bench-shell
@@ -43,17 +34,13 @@
 #       -> 0::/user.slice/user-1000.slice/bench-wsl-<pid>.scope (moved by the sweeper)
 #   V4  interactive: wsl.exe -d atrio-bench, then cat /proc/self/cgroup
 #       -> under /user.slice/user-1000.slice/
-#   V5  the caps bite, through V2's path (and again through V3's):
-#       memory: python3 -c 'b=bytearray(17*2**30)' -> killed (exit 137);
-#               /sys/fs/cgroup/user.slice/user-1000.slice/memory.events oom_kill grows
-#       CPU:    20 busy loops for 20 s -> user-1000.slice cpu.stat nr_throttled grows and
-#               usage_usec rises by at most ~10 CPU-seconds per second
-#       tasks:  start 5000 `sleep 60` -> forks fail near 4096 (pids.events max grows)
+#   V5  the caps bite, through V2's path and again through V3's: machine/verify-caps.sh
+#       memory: write 17 GiB -> killed (exit 137), slice memory.events oom_kill grows
+#       CPU:    20 busy loops for 20 s -> about 10 CPUs used, slice cpu.stat nr_throttled grows
+#       tasks:  fork 5000 sleeping children -> forks refused, slice pids.current peaks at 4096
 #   V6  isolation-check.sh as bench: P9 PASS; as root: P9 SKIP; P1 to P8 as before.
-#   V7  this script's own output: 0 hits for the host name in the journal and /var/log.
 set -euo pipefail
 if [ "$(id -u)" != 0 ]; then echo "run as root" >&2; exit 1; fi
-OLD_HOST="${1:-}"
 BENCH_UID=$(id -u bench)
 
 echo "== B2.1 bench's login shell: re-enter the capped slice =="
@@ -113,21 +100,5 @@ WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
 systemctl enable atrio-bench-sweep.service
-
-echo "== m5 clear the Windows host's name from root-only logs =="
-journalctl --rotate
-journalctl --vacuum-time=1s
-for f in /var/log/syslog* /var/log/auth.log* /var/log/kern.log*; do
-  [ -f "$f" ] || continue
-  case "$f" in *.gz) rm -f "$f" ;; *) : > "$f" ;; esac
-done
-if [ -n "$OLD_HOST" ]; then
-  J=$(journalctl -o cat --no-pager 2>/dev/null | grep -ci -- "$OLD_HOST" || true)
-  echo "journal lines still naming the old host: $J"
-  echo "files under /var/log still naming it (names only):"
-  grep -rlai -- "$OLD_HOST" /var/log 2>/dev/null || echo "  (none)"
-else
-  echo "no host name given: the remaining-hits count was skipped"
-fi
 
 echo "done; now: wsl.exe --terminate atrio-bench"

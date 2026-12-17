@@ -45,12 +45,16 @@ cat machine/05-cc-cli.sh          | wsl.exe -d $D -u bench -- bash -s
 #    (On the recorded machine 06-cut-wslg.sh ran last, after 05, followed by another
 #    --terminate; this order is untested but the boot unit does not touch Docker.)
 
-# 4b. Review fixes (NOT YET RUN on the recorded machine): bench's commands into the
-#     capped slice, and the old host name out of the root-only logs.
-cat machine/07-review-fixes.sh    | wsl.exe -d $D -u root  -- bash -s -- "$(hostname)"
+# 4b. Review fix B2: bench's commands into the capped slice. Then check that the caps bite.
+cat machine/07-review-fixes.sh    | wsl.exe -d $D -u root  -- bash -s
 wsl.exe --terminate $D
+cat machine/verify-caps.sh        | wsl.exe -d $D -u bench -- bash -s
 
 # 5. The isolation check again, as bench and as root (step 3's commands).
+
+# 6. Only after the lane is accepted (NOT YET RUN on the recorded machine): clear the
+#    Windows host's name from the root-only logs of the first two starts.
+cat machine/08-clear-host-from-logs.sh | wsl.exe -d $D -u root -- bash -s -- "$(hostname)"
 ```
 
 The limits in `03-limits.sh` were chosen for a VM with 20 logical processors and about
@@ -73,6 +77,8 @@ bench's login shell moves itself into the slice, and a sweeper moves anything el
 | `03-limits.sh` | systemd drop-in for `user-1000.slice`: `MemoryMax`, `MemorySwapMax`, `CPUQuota`, `TasksMax` |
 | `06-cut-wslg.sh` | boot unit `atrio-bench-no-wslg.service`: unmounts `/mnt/wslg`, `/tmp/.X11-unix` and the WSLg bind on `/run/user`; masks `wslg.service`; unsets `DISPLAY`, `WAYLAND_DISPLAY`, `PULSE_SERVER` in shells |
 | `04-docker-rootless.sh` | rootless Docker for `bench`; `docker info`; `docker run --rm hello-world` |
-| `07-review-fixes.sh` | (written, not yet run) bench's login shell re-enters `user-1000.slice` via `systemd-run --user --scope`; a root sweeper moves bench processes out of `/init.scope`; clears the old host name from root-only logs; verification steps V1 to V7 in its header |
+| `07-review-fixes.sh` | (applied) bench's login shell re-enters `user-1000.slice` via `systemd-run --user --scope`; a root sweeper moves bench processes out of `/init.scope`; verification steps in its header |
+| `verify-caps.sh` | as bench: checks that the memory, CPU and task caps bite on the calling process |
+| `08-clear-host-from-logs.sh` | (not yet run; only after the lane is accepted) clears the Windows host's name from root-only logs |
 | `05-cc-cli.sh` | Claude Code by the native installer at a pinned version; `DISABLE_AUTOUPDATER=1`; `--version` only |
 | `results/` | the output of each run, as recorded |

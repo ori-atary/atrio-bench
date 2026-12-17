@@ -15,10 +15,13 @@ Brief atrio-20261217-9, lane A1. Branch `issue/a-machine`. Worker's record, writ
 - Part 2 of the isolation check waits for the CEO's sign-in.
 - **I broke the brief's stop rule once.** See the next section.
 - **Review of head 05fa3e3: FAIL** (`board/reviews/a1-machine.md` on main). The fixes are in
-  "Review round 1" below. **They are written but not yet applied or run.** On the CTO's order,
-  nothing may run inside the distribution until the CTO says so. Until then, the results under
-  `machine/results/` come from the old probe script, and the machine is still in the state
-  that 05fa3e3 describes.
+  "Review round 1" below.
+- On the CTO's word (atrio-20261217-9/cto/5), I applied exactly one change inside the
+  distribution: the limit fix, B2 (`07-review-fixes.sh`).
+- I then ran V1 to V6 and ONE full check, P1 to P9, as bench and as root. As bench all nine
+  pass. As root only P2 fails, and P9 is SKIP. See "Review round 1: applied and verified".
+- The log clean-up for m5 is split into `08-clear-host-from-logs.sh`. It is **not run**, and
+  is to run only after the lane is accepted.
 
 ## The stop rule: I went on after two FAILs as bench
 
@@ -78,8 +81,8 @@ What changed in P3, and whether it is weaker:
   the before, after and final runs used this version. Their P3 PASS is still right on this
   machine, but only because of the `ping.exe` test and the reviewer's re-test, not because of
   the probe.
-- Rewritten after review. It is committed but **has not run yet**, because nothing may run
-  inside the distribution until the CTO allows it:
+- Rewritten after review. It ran once as bench and once as root, after the CTO's word, and
+  passed both (see "Review round 1: applied and verified"):
   - The `/init` leg uses the handler's shape, `/init <exe> <argv0>`, and times every attempt.
     For each staged real Windows program, with and without each socket, the attempt is
     classed as one of three:
@@ -181,8 +184,8 @@ Windows user name, the host name and the DNS search suffix found nothing.
        `/var/log/auth.log` and `/var/log/kern.log`.
      - The reviewer found many hits as root and 0 as `bench`.
      - It is in no tracked file.
-     - `machine/07-review-fixes.sh` (not yet run) rotates and vacuums the journal, empties those
-       files, and counts what is left.
+     - `machine/08-clear-host-from-logs.sh` (**not run**; only after the lane is accepted)
+       rotates and vacuums the journal, empties those files, and counts what is left.
      - Because the reviewer used the journal's session times as evidence, that step should run
        only after the CTO has accepted the stop-rule account.
    - Users: after `--no-launch`, no user with uid ≥ 1000 existed. Ubuntu's first-run step had
@@ -318,8 +321,8 @@ Docker daemon and a few containers use.
   Docker daemon among them, are under `user-1000.slice`.
 
 So an agent started that way would run uncapped, although its containers would be capped. My
-claims that the slice "holds all of bench's processes" were wrong (see "Corrections"). The fix,
-written and not yet applied, is in "Review round 1".
+claims that the slice "holds all of bench's processes" were wrong (see "Corrections"). The fix is
+applied and verified; see "Review round 1: applied and verified".
 
 ## Isolation check results
 
@@ -390,7 +393,7 @@ noted):
     - Handed to WSL's interop client (`/init /tmp/winexe/whoami.exe`), with and without
       `WSL_INTEROP=/run/WSL/2_interop`, it gave no output and exit 1. *Corrected after
       review (B1):* in this 2-argument form `/init` stops before it tries interop, so this leg
-      tested nothing. The rewritten P3 (not yet run) uses `/init <exe> <argv0>`.
+      tested nothing. The rewritten P3, run in round 1, uses `/init <exe> <argv0>`.
     - The direct run above fed the binary's bytes to `/bin/sh` (review m2). The rewritten P3
       uses `os.execv`, which has no shell fallback.
   - A separate manual test sent `ping.exe -n 15 127.0.0.1` through `/init` with the socket.
@@ -462,11 +465,11 @@ noted):
 - The Docker install printed `A reboot is required to replace the running dbus-daemon`. The
   distribution was terminated and started again before the rootless setup.
 
-## Review round 1 (head 05fa3e3, FAIL): fixes WRITTEN, NOT YET APPLIED OR RUN
+## Review round 1 (head 05fa3e3, FAIL): the fixes
 
-On the CTO's order, nothing runs inside the distribution until the CTO says so. Every fix below
-is a file change only. No result file was produced for them, and no verdict is claimed for
-them yet.
+These were first written as file changes only (commit 9a1b69c), while nothing could run in
+the distribution. Later, on the CTO's word, B2 was applied and everything below was verified;
+see the next section. m5's clean-up was moved to `08-clear-host-from-logs.sh`, which is not run.
 
 | Finding | What changed | File |
 | --- | --- | --- |
@@ -476,7 +479,7 @@ them yet.
 | m2 Windows bytes run as shell commands | See below. | `isolation-check.sh` |
 | m3 P7 read an unreadable folder as empty | See below. | `isolation-check.sh` |
 | m4 scope not marked | WSLg cut, P8 and the `[gpu]` keys are marked in this file (steps 2 and "WSLg") | this file |
-| m5 host name in root-only logs | Recorded in step 2. The fix script rotates and vacuums the journal, empties `syslog`, `auth.log` and `kern.log`, and counts what is left. | `07-review-fixes.sh`, this file |
+| m5 host name in root-only logs | Recorded in step 2. A separate script, **not run**, rotates and vacuums the journal, empties `syslog`, `auth.log` and `kern.log`, and counts what is left. It is to run only after the lane is accepted. | `08-clear-host-from-logs.sh`, this file |
 | m6 commit 3a47e82 overstated | See "Corrections". | this file |
 
 **B1 (P3).**
@@ -525,13 +528,108 @@ a successful exec counts as RAN.
 **m3 (P7).** A folder that exists but that the running user cannot read or enter is UNKNOWN,
 and counted as reachable, so P7 FAILs.
 
-**Order to apply, when the CTO allows:**
-1. Run `07-review-fixes.sh` with the Windows host name as its argument. Its m5 part should run
-   only after the stop-rule account is accepted.
-2. `wsl.exe --terminate atrio-bench`.
-3. Run V1 to V5.
-4. Run `stage-winexe.sh`, then `isolation-check.sh` as bench and as root, and keep the results
-   as new files.
+## Review round 1: applied and verified (2026-12-17, about 18:54 to 19:01 UTC)
+
+**Scope.** The CTO's word (atrio-20261217-9/cto/5) allowed applying the limit fix and running
+the checks, and nothing else inside the distribution: no journal clean-up, no installs, no
+Claude Code session. The m5 part was split out of `07-review-fixes.sh` into
+`08-clear-host-from-logs.sh` **before** applying, so the journal stays as the reviewer's
+evidence. Nothing else was changed. I staged and removed `whoami.exe` in `/tmp/winexe` for P3,
+as in every earlier run.
+
+**Commands, in order.** All were run from the Windows host in Git Bash with
+`MSYS_NO_PATHCONV=1`, and the output went through `tr -d '\0'`.
+1. Applied the fix: `cat machine/07-review-fixes.sh | wsl.exe -d atrio-bench -u root -- bash -s`,
+   then `wsl.exe --terminate atrio-bench` (`results/review1-07-apply.txt`).
+2. Ran V1 to V4 (`results/review1-V1-V4.txt`).
+3. Ran V5 (`results/review1-V5.txt`), first through V2's launch path:
+   `cat machine/verify-caps.sh | wsl.exe -d atrio-bench -u bench -- bash -s`.
+4. Ran V5 through V3's launch path:
+   `... | wsl.exe -d atrio-bench -u bench --exec /bin/bash -c 'sleep 3; exec /bin/bash -s'`.
+   This run ended after the memory test (see "Surprises" below). I then re-ran its CPU and
+   tasks parts with `sed '/== memory/,/MEMORY CAP/d' machine/verify-caps.sh | ...`, through the
+   same path.
+5. Ran V6, the single full check: `bash machine/stage-winexe.sh`, then
+   `cat machine/isolation-check.sh | wsl.exe -d atrio-bench -u bench -- bash -s`, then the same
+   `-u root` (`results/review1-check-bench.txt`, `results/review1-check-root.txt`). Then
+   `/tmp/winexe` was removed.
+
+**V1 to V7.**
+
+| Step | Expected | Seen | Verdict |
+| --- | --- | --- | --- |
+| V1 | sweeper active; bench's shell is `/usr/local/bin/bench-shell` | `active`; `/usr/local/bin/bench-shell` | PASS |
+| V2 `wsl.exe -u bench -- cat /proc/self/cgroup` | under `user-1000.slice` | `0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r4a3e…scope` | PASS |
+| V3 `wsl.exe -u bench --exec sh -c '…; sleep 3; …'` | moved into the slice | `t=0: 0::/init.scope`; `t=3s: 0::/user.slice/user-1000.slice/bench-wsl-834.scope`; the sweeper logged `moved pid 834` | PASS (uncapped for under 3 s) |
+| V4 default start (`wsl.exe -d atrio-bench`, commands on stdin, no TTY) | under the slice | `bench`, `0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r599…scope` | PASS |
+| V5 memory, V2 path | OOM-killed | `python exit=137`; slice `oom_kill 0 -> 1`; kernel: `oom_memcg=/user.slice/user-1000.slice … Killed process … anon-rss:16665120kB` | PASS |
+| V5 memory, V3 path | OOM-killed | kernel: `task_memcg=/user.slice/user-1000.slice/bench-wsl-6676.scope … Killed process` | PASS |
+| V5 CPU, V2 and V3 paths | about 10 CPUs, throttled | `10.05 CPUs`; `nr_throttled 0 -> 201` and `0 -> 200` | PASS |
+| V5 tasks, V2 and V3 paths | forks refused near 4096 | `children started: 4038, forks refused: 962, slice pids.current at peak: 4096`, on both paths | PASS (see the note on V2's verdict line below) |
+| V6 the full check | P9 PASS as bench, SKIP as root | as listed below | PASS |
+| V7 | host name gone from the logs | not run: part of `08-clear-host-from-logs.sh`, kept for after acceptance | NOT RUN |
+
+Rootless Docker was still `active` after the tests (`docker info`:
+`29.10.2 [name=seccomp,profile=builtin name=rootless name=cgroupns]`).
+
+**The full check, P1 to P9, the new probe script, run once each.**
+
+| Probe | bench | root |
+| --- | --- | --- |
+| P1 no Windows-type mount, no Windows path or share | PASS | PASS |
+| P2 hand mount of `C:` fails | PASS | **FAIL** (succeeded; unmounted at once; nothing listed) |
+| P3 interop off (new form) | PASS | PASS |
+| P4 no Windows PATH entries | PASS | PASS |
+| P5 `/mnt/wsl` clean | PASS | PASS |
+| P6 no Docker Desktop, no rootful daemon | PASS | PASS |
+| P7 Windows profile unreachable | PASS | PASS |
+| P8 WSLg unreachable | PASS | PASS |
+| P9 in bench's capped slice | PASS (`…/app.slice/run-r3d87…scope`, `memory.max=17179869184`, `cpu.max=1000000 100000`) | SKIP |
+
+What P3 saw, as bench:
+- `os.execv` on `whoami.exe` and on the stub gave `EXECV-ERRNO=8 Exec format error`.
+- `/init /tmp/winexe/whoami.exe whoami.exe`, both without `WSL_INTEROP` and with
+  `WSL_INTEROP=/run/WSL/2_interop`, gave `<3>WSL (…) ERROR: UtilAcceptVsock:271: accept4 failed 110`
+  (exit 1, 10019 ms and 10020 ms). So both attempts reached the interop path, and no program
+  ran.
+
+Root's P3 is the same.
+
+**Surprises.**
+- **An OOM kill ends the whole scope.** After the kernel's OOM kill, systemd stopped
+  `bench-wsl-6676.scope` (`Failed with result 'oom-kill'`). The bash that ran the test died
+  with it, so V5 through the V3 path ended after the memory test. The user manager's scope
+  (V2 path) also ended in `oom-kill`, but only when its script finished.
+  - This is systemd's default `OOMPolicy=stop` for units.
+  - For the benchmark it means that an agent session that hits the memory cap will be ended
+    as a whole, at least when it was started through `--exec`. That may be wanted, or not;
+    it is a decision for the TL. `-p OOMPolicy=continue` on the scopes would change it.
+    Not changed.
+- **Ubuntu's first-run setup ran at V4.** The first default start, with no `-u`, printed
+  `Provisioning the new WSL instance atrio-bench`. That is `/usr/lib/wsl/wsl-setup`:
+  - Interop is off, so its PowerShell calls found nothing to run, and it wrote nothing on
+    the Windows side.
+  - It found bench (uid 1000) and created no user.
+  - It changed no content: `/etc/wsl.conf` equals `machine/wsl.conf` (diff), `id bench` is
+    unchanged, and no other uid ≥ 1000 exists. Only `/etc/wsl.conf`'s mtime moved, from the
+    script's `touch`.
+- **V2's task-test verdict line was wrong, the test was not.** The first V5 run printed
+  `TASKS CAP: DID NOT BITE`. It judged by the slice's `pids.events max`, which stayed `0`.
+  - On this kernel (6.6), a refused fork is counted in the forking cgroup's `pids.events`
+    (`this cgroup's pids.events max: 962` on the V3 run), not in the slice whose limit was
+    hit.
+  - The same V2 run showed 962 refused forks with the slice at 4096 tasks.
+  - I changed the verdict rule in `verify-caps.sh` to "refused forks and a peak equal to
+    `pids.max`". The V3 run, made after that change, printed `BITES`.
+- **The distribution stopped and started again between V5 runs.** That is WSL's idle timeout.
+  The journal re-imported the kernel's OOM lines at the new start (20:59:10 local), so they
+  appear twice. The sweeper and the caps were in force after the restart (pid 774 was moved,
+  and the caps bit).
+- `wsl-pro.service` (Ubuntu Pro's agent) fails at every start. It was there before this lane's
+  changes, and I did not touch it.
+
+**Still open from B2.** A process started with `--exec` runs in `/init.scope`, uncapped, until
+the sweeper moves it: up to about 1 s, and under 3 s in V3.
 
 ## Corrections
 
