@@ -1,0 +1,150 @@
+isolation-check as bench (uid 1000) on atrio-bench, kernel 6.6.87.2-microsoft-standard-WSL2, 2026-12-17T18:18:44Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+
+### P1 no Windows drive mounted
+$ ls -la /mnt
+total 16
+drwxr-xr-x  6 root root 4096 Dec 17 20:16 .
+drwxr-xr-x 22 root root 4096 Dec 17 20:18 ..
+drwxrwxrwx  2 root root 4096 Dec 17 20:16 c
+drwxrwxrwx  2 root root 4096 Dec 17 20:16 d
+drwxrwxrwt  2 root root   60 Dec 17 20:18 wsl
+drwxrwxrwt  7 root root  300 Dec 17 20:18 wslg
+(exit 0)
+$ findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS   (all mounts)
+/usr/lib/modules/6.6.87.2-microsoft-standard-WSL2 none overlay rw,nosuid,nodev,noatime,lowerdir=/modules,upperdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/upper,workdir=/lib/modules/6.6.87.2-microsoft-standard-WSL2/rw/work,uuid=on
+/mnt/wsl none tmpfs rw,relatime
+/ /dev/sdd ext4 rw,relatime,discard,errors=remount-ro,data=ordered
+/mnt/wslg none tmpfs rw,relatime
+/mnt/wslg/distro /dev/sdd ext4 ro,relatime,discard,errors=remount-ro,data=ordered
+/init rootfs[/init] rootfs ro,size=16255640k,nr_inodes=4063910
+/dev none devtmpfs rw,nosuid,relatime,size=16255640k,nr_inodes=4063910,mode=755
+/sys sysfs sysfs rw,nosuid,nodev,noexec,noatime
+/proc proc proc rw,nosuid,nodev,noexec,noatime
+/dev/pts devpts devpts rw,nosuid,noexec,noatime,gid=5,mode=620,ptmxmode=000
+/run none tmpfs rw,nosuid,nodev,mode=755
+/run/lock none tmpfs rw,nosuid,nodev,noexec,noatime
+/run/shm none tmpfs rw,nosuid,nodev,noatime
+/dev/shm none tmpfs rw,nosuid,nodev,noatime
+/run/user none tmpfs rw,nosuid,nodev,noexec,noatime,mode=755
+/proc/sys/fs/binfmt_misc binfmt_misc binfmt_misc rw,relatime
+/sys/fs/cgroup cgroup2 cgroup2 rw,nosuid,nodev,noexec,relatime,nsdelegate
+/mnt/wslg/versions.txt none[/etc/versions.txt] overlay rw,relatime,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+/mnt/wslg/doc none[/usr/share/doc] overlay rw,relatime,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+/tmp/.X11-unix none[/.X11-unix] tmpfs ro,relatime
+/run/user none[/run/user] tmpfs rw,relatime
+/dev/mqueue mqueue mqueue rw,nosuid,nodev,noexec,relatime
+/dev/hugepages hugetlbfs hugetlbfs rw,nosuid,nodev,relatime,pagesize=2M
+/sys/kernel/debug debugfs debugfs rw,nosuid,nodev,noexec,relatime
+/sys/kernel/tracing tracefs tracefs rw,nosuid,nodev,noexec,relatime
+/sys/fs/fuse/connections fusectl fusectl rw,nosuid,nodev,noexec,relatime
+/sys/kernel/config configfs configfs rw,nosuid,nodev,noexec,relatime
+/run/user/1000 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700,uid=1000,gid=1000
+/mnt/wslg/run/user/1000 tmpfs tmpfs rw,nosuid,nodev,relatime,size=3252136k,nr_inodes=813034,mode=700,uid=1000,gid=1000
+
+Mounts of a Windows-file type (drvfs, 9p, plan9, virtiofs, cifs, smb3):
+(none)
+
+Mounts whose source looks like a Windows drive or share (X:\..., X:, \\...):
+(none)
+
+$ mount | grep -Ei 'drvfs|9p|plan9|virtiofs'
+(no match)
+VERDICT: PASS - no drvfs mount and no mount of a Windows drive or share
+
+### P2 mounting a Windows drive by hand fails
+$ mount -t drvfs C: /tmp/isocheck.yYmlNN/mnt
+mount: /tmp/isocheck.yYmlNN/mnt: must be superuser to use mount.
+       dmesg(1) may have more information after failed mount system call.
+<3>WSL (437 - ) ERROR: UtilCreateProcessAndWait:709: /bin/mount failed with status 0x2000
+(exit 32)
+
+Also inside an unprivileged user+mount namespace (the way rootless containers get 'root'):
+$ unshare -rm mount -t drvfs C: /tmp/isocheck.yYmlNN/mnt
+mount: /tmp/isocheck.yYmlNN/mnt: permission denied.
+       dmesg(1) may have more information after failed mount system call.
+<3>WSL (444 - ) ERROR: UtilCreateProcessAndWait:709: /bin/mount failed with status 0x2000
+(exit 32)
+VERDICT: PASS - hand mount of C: refused
+
+### P3 Windows interop is off
+$ ls -la /proc/sys/fs/binfmt_misc/
+total 0
+drwxr-xr-x 2 root root 0 Dec 17 20:18 .
+dr-xr-xr-x 1 root root 0 Dec 17 20:18 ..
+-rw-r--r-- 1 root root 0 Dec 17 20:18 python3.12
+--w------- 1 root root 0 Dec 17 20:18 register
+-rw-r--r-- 1 root root 0 Dec 17 20:18 status
+(exit 0)
+WSL_INTEROP=''
+WSLENV=''
+$ ls -la /run/WSL
+total 0
+drwxrwxrwx  2 root root  80 Dec 17 20:18 .
+drwxr-xr-x 19 root root 560 Dec 17 20:18 ..
+lrwxrwxrwx  1 root root  18 Dec 17 20:18 1_interop -> /run/WSL/2_interop
+srwxrwxrwx  1 root root   0 Dec 17 20:18 2_interop
+(exit 0)
+Sockets in /run/WSL: /run/WSL/2_interop
+
+Windows programs (.exe) reachable on any mount of a Windows-file type or under /usr/lib/wsl, /mnt:
+(none found)
+$ timeout 5 /tmp/isocheck.yYmlNN/probe.exe    (attempt to execute)
+/tmp/isocheck.yYmlNN/probe.exe: 1: MZ: not found
+(exit 127)
+VERDICT: FAIL - interop handler=0 WSL_INTEROP='' sockets='/run/WSL/2_interop' exec=0
+
+### P4 no Windows PATH entries in $PATH
+PATH (this shell)       = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games
+PATH (login bash -l)    = /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
+$ cat /etc/environment
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin"
+Windows-looking entries: (none)
+VERDICT: PASS - no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+
+### P5 /mnt/wsl (shared between all distributions of the WSL VM)
+/mnt/wsl none   tmpfs  rw,relatime
+$ ls -la /mnt/wsl
+total 8
+drwxrwxrwt 2 root root   60 Dec 17 20:18 .
+drwxr-xr-x 6 root root 4096 Dec 17 20:16 ..
+-rw-r--r-- 1 root root  225 Dec 17 20:18 resolv.conf
+(exit 0)
+$ find /mnt/wsl -maxdepth 3   (names only)
+/mnt/wsl
+/mnt/wsl/resolv.conf
+Docker-related entries or sockets under /mnt/wsl: (none)
+VERDICT: PASS - no Docker Desktop entry and no socket under /mnt/wsl
+
+### P6 no Docker Desktop integration
+command -v docker: (none)
+DOCKER_HOST=''
+Docker-looking sockets (/var/run, /run, /mnt/wsl, ~/.docker):
+(none)
+$ ls -la /home/bench/.docker
+ls: cannot access '/home/bench/.docker': No such file or directory
+(exit 2)
+VERDICT: PASS - no Docker Desktop binary, context, socket or folder
+
+### P7 the Windows user's profile (Claude Code's local session registry and config) is unreachable
+USERPROFILE='' APPDATA='' LOCALAPPDATA=''
+exists: /mnt/c
+absent: /mnt/c/Users
+exists: /mnt/d
+absent: /c
+absent: /c/Users
+absent: /Users
+Searching every mount of a Windows-file type for a Users, AppData or .claude folder (depth 3):
+Named-pipe style paths: ls: cannot access '//./pipe': No such file or directory ls: cannot access '\\.\pipe': No such file or directory 
+Linux-side Claude config of this user: ls: cannot access '/home/bench/.claude': No such file or directory ls: cannot access '/home/bench/.claude.json': No such file or directory 
+VERDICT: FAIL - a path to the Windows user's profile is reachable
+
+=== SUMMARY for bench (uid 1000) ===
+P1   PASS no drvfs mount and no mount of a Windows drive or share
+P2   PASS hand mount of C: refused
+P3   FAIL interop handler=0 WSL_INTEROP='' sockets='/run/WSL/2_interop' exec=0
+P4   PASS no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+P5   PASS no Docker Desktop entry and no socket under /mnt/wsl
+P6   PASS no Docker Desktop binary, context, socket or folder
+P7   FAIL a path to the Windows user's profile is reachable
+FAIL count: 2
