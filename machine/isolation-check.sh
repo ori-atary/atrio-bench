@@ -176,7 +176,15 @@ echo "${DS:-(none)}"
 echo "$DS" | grep -qi desktop && DD_BAD=1
 run ls -la "$HOME/.docker"
 if [ -d "$HOME/.docker/desktop" ] || [ -e /usr/bin/docker-desktop ] || getent group docker-desktop >/dev/null; then DD_BAD=1; echo "Docker Desktop folder, binary or group present"; fi
-if [ $DD_BAD = 0 ]; then verdict P6 PASS "no Docker Desktop binary, context, socket or folder"; else verdict P6 FAIL "a Docker Desktop trace was found"; fi
+echo "Rootful Docker daemon (must not run; only bench's rootless daemon may):"
+echo "  docker.service/docker.socket active: $(systemctl is-active docker.service docker.socket 2>/dev/null | tr '\n' ' ')"
+echo "  /var/run/docker.sock: $(ls -la /var/run/docker.sock 2>&1)"
+echo "  dockerd processes (user pid cmd):"; ps -eo user:12,pid,args --no-headers | awk '$3 ~ /(^|\/)dockerd$/' | sed 's/^/    /'
+ROOTFUL="$(ps -eo user:12,args --no-headers | awk '$1=="root" && $2 ~ /(^|\/)dockerd$/')"
+if [ -n "$ROOTFUL" ] || [ -S /var/run/docker.sock ]; then DD_BAD=1; echo "  a rootful daemon or socket exists"; fi
+echo "  members of group docker: $(getent group docker | cut -d: -f4)"
+getent group docker | cut -d: -f4 | tr ',' '\n' | grep -qx bench && DD_BAD=1
+if [ $DD_BAD = 0 ]; then verdict P6 PASS "no Docker Desktop binary, context, socket or folder; no rootful daemon"; else verdict P6 FAIL "a Docker Desktop trace or a rootful daemon was found"; fi
 
 # ---------------------------------------------------------------------------
 section "P7 the Windows user's profile (Claude Code's local session registry and config) is unreachable"
@@ -206,6 +214,24 @@ if [ -z "$REACH" ] && [ -z "$HITS" ] && [ -z "${USERPROFILE:-}" ]; then
 else
   verdict P7 FAIL "a path to the Windows user's profile is reachable"
 fi
+
+# ---------------------------------------------------------------------------
+section "I1 (information, no verdict) network"
+# WSL2 distributions share one VM. This prints what the network side looks like;
+# it is not part of the pass/fail set above.
+echo "\$ ip -br addr"; ip -br addr 2>&1
+echo "\$ ip route"; ip route 2>&1
+echo "nameservers: $(awk '/^nameserver/{print $2}' /etc/resolv.conf | tr '\n' ' ')"
+echo "\$ ss -ltn   (TCP listeners visible here)"; ss -ltn 2>&1
+
+# ---------------------------------------------------------------------------
+section "I2 (information, no verdict) WSLg, the GUI bridge to the Windows desktop"
+# WSLg cannot be turned off per distribution: its only switch is guiApplications
+# in the global .wslconfig. Its sockets let a Linux GUI or audio client reach
+# the WSLg system distribution, which talks to Windows over RDP.
+echo "DISPLAY='${DISPLAY:-}' WAYLAND_DISPLAY='${WAYLAND_DISPLAY:-}' PULSE_SERVER='${PULSE_SERVER:-}'"
+echo "WSLg sockets (X11, Wayland, PulseAudio):"
+find /tmp/.X11-unix /mnt/wslg -maxdepth 2 -type s 2>/dev/null | sed 's/^/  /'
 
 # ---------------------------------------------------------------------------
 echo

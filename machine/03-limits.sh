@@ -1,0 +1,26 @@
+#!/bin/bash
+# Step 4b, as root: cap the bench user's slice, which holds all of bench's
+# processes, the rootless Docker daemon and its containers included.
+#   cat machine/03-limits.sh | wsl.exe -d atrio-bench -u root -- bash -s
+# The values come from the VM read below: about half its memory and half its
+# logical processors, so the Windows host keeps the rest.
+set -euo pipefail
+echo "VM: $(nproc) logical processors, $(free -g | awk '/^Mem:/{print $2}') GiB memory (free -g)"
+MEM_MAX=16G        # about half of the VM's ~31 GiB
+CPU_QUOTA=1000%    # 10 of the VM's 20 logical processors
+TASKS_MAX=4096     # a runaway fork stops here
+UID_BENCH=$(id -u bench)
+mkdir -p /etc/systemd/system/user-${UID_BENCH}.slice.d
+cat > /etc/systemd/system/user-${UID_BENCH}.slice.d/50-atrio-bench-limits.conf <<CONF
+[Slice]
+MemoryMax=${MEM_MAX}
+CPUQuota=${CPU_QUOTA}
+TasksMax=${TASKS_MAX}
+CONF
+cat /etc/systemd/system/user-${UID_BENCH}.slice.d/50-atrio-bench-limits.conf
+systemctl daemon-reload
+systemctl show user-${UID_BENCH}.slice -p MemoryMax -p CPUQuotaPerSecUSec -p TasksMax -p DropInPaths
+echo "cgroup files:"
+for f in memory.max cpu.max pids.max; do
+  echo "  $f = $(cat /sys/fs/cgroup/user.slice/user-${UID_BENCH}.slice/$f 2>&1)"
+done

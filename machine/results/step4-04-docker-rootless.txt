@@ -1,0 +1,127 @@
+[INFO] Creating /home/bench/.config/systemd/user/docker.service
+[INFO] starting systemd service docker.service
++ systemctl --user start docker.service
++ sleep 3
++ systemctl --user --no-pager --full status docker.service
+● docker.service - Docker Application Container Engine (Rootless)
+     Loaded: loaded (/home/bench/.config/systemd/user/docker.service; disabled; preset: enabled)
+     Active: active (running) since Thu 2026-12-17 20:24:45 IST; 3s ago
+       Docs: https://docs.docker.com/go/rootless/
+   Main PID: 424 (rootlesskit)
+      Tasks: 48
+     Memory: 201.5M (peak: 202.4M)
+        CPU: 498ms
+     CGroup: /user.slice/user-1000.slice/user@1000.service/app.slice/docker.service
+             ├─424 rootlesskit --state-dir=/run/user/1000/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slirp4netns-seccomp=auto --disable-host-loopback --port-driver=builtin --copy-up=/etc --copy-up=/run --propagation=rslave --detach-netns /usr/bin/dockerd-rootless.sh
+             ├─436 /proc/self/exe --state-dir=/run/user/1000/dockerd-rootless --net=slirp4netns --mtu=65520 --slirp4netns-sandbox=auto --slirp4netns-seccomp=auto --disable-host-loopback --port-driver=builtin --copy-up=/etc --copy-up=/run --propagation=rslave --detach-netns /usr/bin/dockerd-rootless.sh
+             ├─461 slirp4netns --mtu 65520 -r 3 --disable-host-loopback --enable-seccomp --userns-path=/proc/436/ns/user --netns-type=path /proc/436/root/run/user/1000/dockerd-rootless/netns tap0
+             ├─470 dockerd
+             └─499 /usr/bin/containerd --config /run/user/1000/docker/containerd/containerd.toml
+
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265048129+02:00" level=warning msg="WARNING: No io.max (rbps) support"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265049749+02:00" level=warning msg="WARNING: No io.max (wbps) support"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265052267+02:00" level=warning msg="WARNING: No io.max (riops) support"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265053872+02:00" level=warning msg="WARNING: No io.max (wiops) support"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265062689+02:00" level=info msg="Docker daemon" commit=d47b472 containerd-snapshotter=true storage-driver=overlayfs version=29.10.2
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.265246583+02:00" level=info msg="Initializing buildkit"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.367298034+02:00" level=info msg="Completed buildkit initialization"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.370362640+02:00" level=info msg="Daemon has completed initialization"
+Dec 17 20:24:45 atrio-bench dockerd-rootless.sh[470]: time="2026-12-17T20:24:45.370438948+02:00" level=info msg="API listen on /run/user/1000/docker.sock"
+Dec 17 20:24:45 atrio-bench systemd[223]: Started docker.service - Docker Application Container Engine (Rootless).
++ DOCKER_HOST=unix:///run/user/1000/docker.sock /usr/bin/docker version
+Client: Docker Engine - Community
+ Version:           29.10.2
+ API version:       1.57
+ Go version:        go1.27.5
+ Git commit:        57d3ebd
+ Built:             Thu Dec 10 20:26:16 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.10.2
+  API version:      1.57 (minimum version 1.40)
+  Go version:       go1.27.5
+  Git commit:       d47b472
+  Built:            Thu Dec 10 20:26:36 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.3
+  GitCommit:        4c315d1b6e22360ebab31214e9e4302f503988df
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+ rootlesskit:
+  Version:          3.4.0+dev
+  ApiVersion:       1.1.3
+  NetworkDriver:    slirp4netns
+  PortDriver:       builtin
+  StateDir:         /run/user/1000/dockerd-rootless
+ slirp4netns:
+  Version:          1.2.1
+  GitCommit:        09e31e92fa3d2a1d3ca261adaeb012c8d75a8194
++ systemctl --user enable docker.service
+Created symlink /home/bench/.config/systemd/user/default.target.wants/docker.service → /home/bench/.config/systemd/user/docker.service.
+[INFO] Installed docker.service successfully.
+[INFO] To control docker.service, run: `systemctl --user (start|stop|restart) docker.service`
+[INFO] To run docker.service on system startup, run: `sudo loginctl enable-linger bench`
+
+[INFO] Creating CLI context "rootless"
+Successfully created context "rootless"
+[INFO] Using CLI context "rootless"
+Current context is now "rootless"
+
+[INFO] Make sure the following environment variable(s) are set (or add them to ~/.bashrc):
+export PATH=/usr/bin:$PATH
+
+[INFO] Some applications may require the following environment variable too:
+export DOCKER_HOST=unix:///run/user/1000/docker.sock
+
+active
+Warning: DOCKER_HOST environment variable overrides the active context. To use a context, either set the global --context flag, or unset DOCKER_HOST environment variable.
+NAME        DESCRIPTION                               DOCKER ENDPOINT                     ERROR
+default *   Current DOCKER_HOST based configuration   unix:///run/user/1000/docker.sock   
+rootless    Rootless mode                             unix:///run/user/1000/docker.sock   
+ServerVersion=29.10.2 SecurityOptions=[name=seccomp,profile=builtin name=rootless name=cgroupns] CgroupVersion=2 CgroupDriver=systemd
+ Security Options:
+  seccomp
+   Profile: builtin
+  rootless
+  cgroupns
+Unable to find image 'hello-world:latest' locally
+latest: Pulling from library/hello-world
+4f55086f7dd0: Pulling fs layer
+4f55086f7dd0: Download complete
+4f55086f7dd0: Pull complete
+d5e71e642bf5: Download complete
+Digest: sha256:8c1bdbe92e92a6c632bd8ece95b3547a40c7607df1e44fd91f649a030a4abdd1
+Status: Downloaded newer image for hello-world:latest
+
+Hello from Docker!
+This message shows that your installation appears to be working correctly.
+
+To generate this message, Docker took the following steps:
+ 1. The Docker client contacted the Docker daemon.
+ 2. The Docker daemon pulled the "hello-world" image from the Docker Hub.
+    (amd64)
+ 3. The Docker daemon created a new container from that image which runs the
+    executable that produces the output you are currently reading.
+ 4. The Docker daemon streamed that output to the Docker client, which sent it
+    to your terminal.
+
+To try something more ambitious, you can run an Ubuntu container with:
+ $ docker run -it ubuntu bash
+
+Share images, automate workflows, and more with a free Docker ID:
+ https://hub.docker.com/
+
+For more examples and ideas, visit:
+ https://docs.docker.com/get-started/
+
+== the rootless daemon's cgroup (must sit under user-1000.slice) ==
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/docker.service
