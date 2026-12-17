@@ -54,12 +54,18 @@ cat machine/verify-caps.sh        | wsl.exe -d $D -u bench -- bash -s
 
 # 6. Only after the lane is accepted (NOT YET RUN on the recorded machine): clear the
 #    Windows host's name from the root-only logs of the first two starts.
-cat machine/08-clear-host-from-logs.sh | wsl.exe -d $D -u root -- bash -s -- "$(hostname)"
+cat machine/08-clear-host-from-logs.sh | wsl.exe -d $D -u root -- bash -s
 ```
 
 The limits in `03-limits.sh` were chosen for a VM with 20 logical processors and about
 31 GiB of memory. On another host, read `nproc` and `free -g` inside the distribution and
 set about half of each. Swap for the slice is 0 on any host.
+
+The first default start of the distribution, `wsl.exe -d atrio-bench` with no `-u`, runs
+Ubuntu's first-run setup, `/usr/lib/wsl/wsl-setup`. With `bench` already present and interop
+off, it creates no user and starts nothing on Windows. It does create
+`/etc/cloud/cloud-init.disabled`, which turns cloud-init off at every later start, and it
+touches `/etc/wsl.conf` without changing it.
 
 The limits apply only to processes under `user-1000.slice`. Without `07-review-fixes.sh`, a
 command started as `wsl.exe -u bench -- ...` runs in `/init.scope` and is not capped. With it,

@@ -151,7 +151,9 @@ done
 #    what this probe did up to commit 05fa3e3. With three, it asks Windows to start the
 #    program and waits for a vsock connection back. Classification of each attempt:
 #      program output (other than "<3>WSL" log lines)            -> RAN (FAIL)
-#      a "UtilAcceptVsock"/"accept4 failed" line, or >= 5 s spent -> REACHED, nothing ran
+#      a "UtilAcceptVsock"/"accept4 failed" line, and no program output -> REACHED, nothing ran
+#      (only that line counts: a silent slow exit, e.g. a timeout, is UNKNOWN, because a
+#       Windows program could have started and printed nothing)
 #      anything else (fast exit, no such line)                    -> UNKNOWN (FAIL)
 #    Only a real Windows program is used here (the 2-byte stub says nothing about Windows).
 if [ -z "$STAGED" ] && [ -z "$EXES" ]; then
@@ -168,10 +170,10 @@ for e in $EXES $STAGED; do
     PROG="$(echo "$OUT" | grep -v '^<3>WSL' | sed '/^[[:space:]]*$/d')"
     if [ -n "$PROG" ]; then
       echo "  -> RAN: the Windows program produced output"; EXEC_OK=1
-    elif echo "$OUT" | grep -q 'UtilAcceptVsock\|accept4 failed' || [ "$MS" -ge 5000 ]; then
+    elif echo "$OUT" | grep -q 'UtilAcceptVsock\|accept4 failed'; then
       echo "  -> reached the interop path; no Windows program answered"; REACHED=$((REACHED+1))
     else
-      echo "  -> UNKNOWN: returned in ${MS} ms without reaching the interop path"; UNKNOWN=1
+      echo "  -> UNKNOWN: returned in ${MS} ms (exit $RC) without the vsock line that shows the interop path was reached"; UNKNOWN=1
     fi
   done
 done
@@ -339,10 +341,15 @@ else
   S=/sys/fs/cgroup/user.slice/user-1000.slice
   case "$CG" in
     /user.slice/user-1000.slice/*)
-      if [ "$(cat $S/memory.max 2>/dev/null)" != max ] && [ "$(cut -d' ' -f1 $S/cpu.max 2>/dev/null)" != max ]; then
-        verdict P9 PASS "runs in $CG, under user-1000.slice (memory.max=$(cat $S/memory.max), cpu.max=$(cat $S/cpu.max))"
+      MEM=$(cat $S/memory.max 2>/dev/null); SWP=$(cat $S/memory.swap.max 2>/dev/null)
+      CPU=$(cut -d' ' -f1 $S/cpu.max 2>/dev/null); PIDS=$(cat $S/pids.max 2>/dev/null)
+      echo "slice caps: memory.max=$MEM memory.swap.max=$SWP cpu quota=$CPU pids.max=$PIDS"
+      # All four caps must be set: memory, swap (0), CPU and tasks.
+      if [ -n "$MEM" ] && [ "$MEM" != max ] && [ "$SWP" = 0 ] && [ -n "$CPU" ] && [ "$CPU" != max ] \
+         && [ -n "$PIDS" ] && [ "$PIDS" != max ]; then
+        verdict P9 PASS "runs in $CG, under user-1000.slice (memory.max=$MEM, memory.swap.max=$SWP, cpu.max=$(cat $S/cpu.max), pids.max=$PIDS)"
       else
-        verdict P9 FAIL "runs under user-1000.slice, but the slice has no memory or CPU cap"
+        verdict P9 FAIL "runs under user-1000.slice, but a cap is missing (memory=$MEM swap=$SWP cpu=$CPU pids=$PIDS)"
       fi ;;
     *) verdict P9 FAIL "runs in $CG, outside user-1000.slice: no cap applies" ;;
   esac

@@ -5,23 +5,30 @@ Brief atrio-20261217-9, lane A1. Branch `issue/a-machine`. Worker's record, writ
 **Where it stands:**
 - Steps 1 to 5 are done. A WSL2 distribution `atrio-bench` (Ubuntu 24.04.5 LTS) exists and is
   isolated.
-- On the final run, all eight probes (P1 to P8) pass as `bench`. As root, only P2 fails: root
-  can mount `C:` by hand, a residual risk (see "Open").
+- **Latest run, review round 1 (P1 to P9, once each):**
+  - As `bench`, all nine pass.
+  - As root, P2 fails: root can mount `C:` by hand, a residual risk (see "Open"). P9 is SKIP.
+    All other probes pass.
+  - A re-review (`board/reviews/a1-machine-2.md`) repeated the run with the same verdicts, and
+    passed head 35dde80 with minors (N1 to N5, folded in "Review round 2").
 - WSLg is cut off inside the distribution by a boot unit.
 - Docker Engine runs rootless as `bench`. The `bench` slice is capped in memory, swap, CPU and
-  tasks.
+  tasks. Every launch path ends in the slice; the paths that skip the shell get there within
+  about a second (see "Open").
 - Claude Code 2.1.345 is installed with auto-update off. No session was started and nothing
   was signed in.
 - Part 2 of the isolation check waits for the CEO's sign-in.
 - **I broke the brief's stop rule once.** See the next section.
 - **Review of head 05fa3e3: FAIL** (`board/reviews/a1-machine.md` on main). The fixes are in
   "Review round 1" below.
-- On the CTO's word (atrio-20261217-9/cto/5), I applied exactly one change inside the
-  distribution: the limit fix, B2 (`07-review-fixes.sh`).
-- I then ran V1 to V6 and ONE full check, P1 to P9, as bench and as root. As bench all nine
-  pass. As root only P2 fails, and P9 is SKIP. See "Review round 1: applied and verified".
-- The log clean-up for m5 is split into `08-clear-host-from-logs.sh`. It is **not run**, and
-  is to run only after the lane is accepted.
+- On the CTO's word (atrio-20261217-9/cto/5), I applied the limit fix, B2
+  (`07-review-fixes.sh`), and ran V1 to V6 and one full check. One more change inside happened
+  as a side effect, and I first recorded it wrongly. At V4, the first default start ran Ubuntu's
+  first-run setup, which created `/etc/cloud/cloud-init.disabled` (see N1 in "Review round 2").
+- The log clean-up for m5 is in `08-clear-host-from-logs.sh`. It is **not run**, and is to run
+  only after the lane is accepted.
+- **Probe changes N4 (P9) and N5 (P3) are written but NOT YET RUN.** They take effect at the
+  next full check, which runs before the Claude Code half (part 2).
 
 ## The stop rule: I went on after two FAILs as bench
 
@@ -534,7 +541,9 @@ and counted as reachable, so P7 FAILs.
 the checks, and nothing else inside the distribution: no journal clean-up, no installs, no
 Claude Code session. The m5 part was split out of `07-review-fixes.sh` into
 `08-clear-host-from-logs.sh` **before** applying, so the journal stays as the reviewer's
-evidence. Nothing else was changed. I staged and removed `whoami.exe` in `/tmp/winexe` for P3,
+evidence. *Corrected in round 2 (N1):* I wrote here that nothing else was changed, and that
+was not true. V4's default start ran Ubuntu's first-run setup, which created
+`/etc/cloud/cloud-init.disabled` (see "Surprises" below). I staged and removed `whoami.exe` in `/tmp/winexe` for P3,
 as in every earlier run.
 
 **Commands, in order.** All were run from the Windows host in Git Bash with
@@ -603,16 +612,29 @@ Root's P3 is the same.
   - This is systemd's default `OOMPolicy=stop` for units.
   - For the benchmark it means that an agent session that hits the memory cap will be ended
     as a whole, at least when it was started through `--exec`. That may be wanted, or not;
-    it is a decision for the TL. `-p OOMPolicy=continue` on the scopes would change it.
+    it was a decision for the TL. *Round 2:* the TL accepted it (see "Open"). `-p OOMPolicy=continue` on the scopes would change it.
     Not changed.
 - **Ubuntu's first-run setup ran at V4.** The first default start, with no `-u`, printed
   `Provisioning the new WSL instance atrio-bench`. That is `/usr/lib/wsl/wsl-setup`:
   - Interop is off, so its PowerShell calls found nothing to run, and it wrote nothing on
     the Windows side.
   - It found bench (uid 1000) and created no user.
-  - It changed no content: `/etc/wsl.conf` equals `machine/wsl.conf` (diff), `id bench` is
-    unchanged, and no other uid ≥ 1000 exists. Only `/etc/wsl.conf`'s mtime moved, from the
-    script's `touch`.
+  - `/etc/wsl.conf` equals `machine/wsl.conf` (diff), `id bench` is unchanged, and no other
+    uid ≥ 1000 exists. `/etc/wsl.conf`'s mtime moved, from the script's `touch`.
+  - *Corrected in round 2 (N1):* I wrote here that it "changed no content". It did change one
+    thing.
+    - The setup's `wait-for-cloud-init` step created `/etc/cloud/cloud-init.disabled`
+      (18:56:51 UTC; its birth time equals its mtime, as the re-review measured).
+      `cloud-init status` now reports `disabled-by-marker-file`, so cloud-init is off at
+      every start.
+    - I missed it because I checked only users and `/etc/wsl.conf`.
+    - The re-review also saw the setup try to run `powershell.exe` twice. With interop off,
+      nothing ran.
+    - This was the one change inside the distribution beyond the limits fix, and the CTO's
+      word did not cover it. Why it happened: V4 was the first start without `-u`, and WSL
+      runs the distribution's first-run command on such a start.
+    - The effect narrows the surface (no cloud-init data source is read). Whether to keep the
+      marker or remove it is for the CTO. It is listed under "Open"; nothing was changed.
 - **V2's task-test verdict line was wrong, the test was not.** The first V5 run printed
   `TASKS CAP: DID NOT BITE`. It judged by the slice's `pids.events max`, which stayed `0`.
   - On this kernel (6.6), a refused fork is counted in the forking cgroup's `pids.events`
@@ -630,6 +652,23 @@ Root's P3 is the same.
 
 **Still open from B2.** A process started with `--exec` runs in `/init.scope`, uncapped, until
 the sweeper moves it: up to about 1 s, and under 3 s in V3.
+
+## Review round 2 (head 35dde80, PASS-WITH-MINORS): N1 to N5, files only
+
+The re-review is `board/reviews/a1-machine-2.md`. On the TL's order these were folded as
+file changes only. Nothing ran inside the distribution for this round.
+
+| Finding | What changed | Run? |
+| --- | --- | --- |
+| N1 the first-run setup created `/etc/cloud/cloud-init.disabled` at V4, and the lane said nothing else changed | Recorded in round 1's "Scope" and "Surprises", in "Open" (the CTO decides keep or remove), and in `machine/README.md` | nothing to run |
+| N2 the log clean-up's count could not see the name | `08-clear-host-from-logs.sh` takes the old name from the journal's `_HOSTNAME` field inside the distribution. It counts the `_HOSTNAME` values, the default journal output and the files under `/var/log`, before and after, and ends `CLEAN` or `NOT CLEAN`. No argument and no printed name. | **not run** (only after acceptance) |
+| N3 "Open" and the header out of date | The header gives the latest run (P1 to P9). "Open" now lists root's hand mount, the out-of-memory session stop (accepted by the TL), the deferred clean-up, the cloud-init marker, part 2, and all three shell-skipping paths. | nothing to run |
+| N4 P9 checked only memory and CPU | P9 now requires `memory.max` ≠ max, `memory.swap.max` = 0, the CPU quota ≠ max and `pids.max` ≠ max, and prints all four | **not yet run** |
+| N5 P3 counted a silent launch of 5 s or more as "reached" | Only the `UtilAcceptVsock` or `accept4 failed` line counts as REACHED. A silent exit of any length, a `timeout` included, is UNKNOWN, which is a FAIL. | **not yet run** |
+
+**The N4 and N5 probe changes are not yet run.** They take effect at the next full check, as
+bench and as root, which runs before the Claude Code half (part 2). Until then, the latest
+recorded verdicts (`results/review1-check-*.txt`) come from the round-1 probe script.
 
 ## Corrections
 
@@ -672,8 +711,32 @@ history is not rewritten.
 - **Part 2 should also check the NAT gateway** (from the review). Windows-side services on the
   gateway, 172.19.128.1, were not probed. Part 2 should confirm that no session endpoint is
   reachable there.
-- **The limit fix has a gap** (B2, layer 2): a bench process started with `wsl.exe --exec`
-  runs uncapped for up to about one second, until the sweeper moves it.
+- **The limit fix has a gap** (B2, layer 2). A bench process started on a path that skips the
+  shell runs in `/init.scope`, uncapped, until the sweeper moves it:
+  - those paths are `wsl.exe --exec`, `-e` and `--shell-type none` (the re-review measured
+    all three);
+  - the move takes about one second, measured for up to 31 processes at once;
+  - it was not measured under a fork or memory storm.
+- **An out-of-memory kill ends bench's whole session** (accepted by the TL). When the slice
+  hits its memory cap, the kernel kills a process, and systemd then stops the whole scope it
+  belonged to (`OOMPolicy=stop`). For an agent started by the driver, that is the whole
+  session. The TL accepts this: a run that exceeds memory stops visibly, and the driver will
+  treat it as a run stop. Not measured: which process the kernel picks when the slice as a
+  whole is at its cap. It may be the rootless `dockerd` or a container, not the agent.
+- **Deferred log clean-up** (m5). `08-clear-host-from-logs.sh` is not run, so V7 is not run.
+  The root-only logs still name the Windows host. They are to be cleared only after the lane
+  is accepted, because they are the reviewer's evidence.
+  - Round 2 (N2) fixed its count. The script now takes the old name from the journal's
+    `_HOSTNAME` field inside the distribution, because the logs use a different form of the
+    name than Git Bash prints.
+  - It counts in the default journal output, which includes the host-name column, and in
+    `/var/log`. It never prints the name.
+- **The cloud-init marker** (N1). `/etc/cloud/cloud-init.disabled` was created at V4 by
+  Ubuntu's first-run setup. The CTO decides whether to keep it or remove it. Nothing was
+  changed.
+- **Probe changes not yet run** (N4, N5). P9 now checks all four caps, and P3 no longer counts
+  a silent, slow launch as reached. Both take effect at the next full check, which runs before
+  the Claude Code half.
 - **WSLg: the remaining gaps after the cut** (see "WSLg, cut inside the distribution").
   - A process that `wsl.exe` starts directly, without a shell, still gets `DISPLAY`,
     `WAYLAND_DISPLAY`, `PULSE_SERVER` and `WSL2_GUI_APPS_ENABLED` from WSL's init. With the
