@@ -10,19 +10,21 @@ the TL's bookkeeping and are committed to `main` directly. Everything else is bu
 worker and merged only on a fresh reviewer's PASS, or a PASS-WITH-MINORS with the minors folded in. Each verdict is
 recorded under `board/reviews/`.
 
-## Now (2026-12-17, late night): the checkpoint
+## Now (2026-12-18): phase D-a, after its first lane
 
-- Phases A to C are merged; the checkpoint report is `board/reports/checkpoint-a-to-c.md`. Phase D waits for the
-  CTO's word; the report proposes its smaller scope (D-a: launch shape 1 and the dry run) first.
-- The isolation check's Claude Code half waits for the CEO's step 1 (below). Nothing runs inside the distribution
-  until then; the next thing to run is the full check, both halves, then a fresh review.
-- No lane is open. No worktree is open. Nothing in this repository is a result.
+- Phases A to C accepted by the CTO (`cto/7`); D-a granted (156M central, ceiling 187.5M; lines at 140M and 170M).
+  D-b (ICAE-Bench's launch shape) is held for its own word; its hidden-data question is closed before any run of it.
+  D3 builds only what it can prove without ATRIO on Linux (ATRIO's backlog item 48, after v2.7).
+- D1, the driver's core, is merged (`bf4d5fb`), unit-tested on fakes only. It measured 12.8M against its 8M guess.
+  D2 waits for the CTO's word on the revised forecast (`tl/13`).
+- The isolation check's Claude Code half still waits for the CEO's step 1. Nothing runs inside the distribution until
+  then; the next thing to run is the full check, both halves, then a fresh review, then D1's integration tests.
 
 ## Merged
 
 R1 first fixes `7e4aea1`; A1 machine `83d4393`; B1 survey corrected with ChainSWE and SWE-EVO `d369306`; C1
 pre-registration draft `d2d9162`; C2 scripted CEO records draft `358930e`; B2 four reports `39da9cb`; the row 124
-fix `6eef21f`. Every review record is under `board/reviews/`.
+fix `6eef21f`; D1 driver core `bf4d5fb`. Every review record is under `board/reviews/`.
 
 ## The CTO's decisions in this brief
 
@@ -69,5 +71,9 @@ never written by the TL or its agents to a file, a message or a log, and never e
 
 ## Spend
 
-Measured at `6eef21f`: **127.4M** against the 125M central grant (ceiling 187.5M). By part, with the cause of the
-overrun and the re-sized phase D: `board/reports/checkpoint-a-to-c.md`.
+Measured at `bf4d5fb`: **144.0M** (ceiling 187.5M). Phases A to C by part: `board/reports/checkpoint-a-to-c.md`.
+D1: 12.8M (build 4.1M, review 2.9M, fix round 5.8M) against an 8M guess. The TL's own window: 20.2M so far.
+
+**Revised forecast for the rest of D-a (a GUESS, scaled by D1's 1.6x):** D2 about 10M, D3 about 14M, the dry run
+about 2M, the TL's window about 5M: about 31M, ending near 175M, past the 170M line and under the ceiling with about
+12M to spare. A second overrun of D1's size would reach the ceiling, so each lane's cost is reported at its merge.
