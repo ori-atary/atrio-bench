@@ -26,19 +26,22 @@ row format from the datasets-server `/rows` API, its `features` list and one `le
 3. **The chain** (`ChainRun`): one container for the whole sequence; each step is an unchanged `driver.run.Run`, lent
    the container through `SharedContainer` (its `start` returns the running container, its `stop_and_remove` does
    nothing). Step k starts in the workspace step k-1 left; its prompt is the bug's `problem_statement`, verbatim, for
-   every arm. The chain's token safety stop and dollar backstop are carried into each step as what is left.
+   every arm. The chain's token safety stop and dollar backstop are carried into each step as what is left. Each
+   step ends with a restart of the container and a check that no process of the agent's user is left (fix round 1).
 4. **Predictions**: after each step, `model_patch` = `git diff <start> <end>`: `<start>` is the commit the step
    started at (the task's single commit for step 1, step k-1's end commit after that), `<end>` the commit it ended
-   at, either the driver's commit of the whole working tree (`patch_source: "working_tree"`, the runner's way) or the
-   agent's own `HEAD` (`"committed"`). Written after every step as one line of `predictions.jsonl`, in the runner's
-   shape (`main.py` L383-L405), which the scorer reads (`evaluate.py` L649-L666, L432-L470).
+   at: the tip of `main` for the ATRIO arm, the commit left checked out for a single arm (fix round 1; the first
+   version offered the runner's commit of the whole working tree, or `HEAD`). Written after every step as one line
+   of `predictions.jsonl`, in the runner's shape (`main.py` L383-L405), which the scorer reads (`evaluate.py`
+   L649-L666, L432-L470).
 5. **Scoring**: `scorer_argv` builds `evaluate.py --mode sequential --test-timeout 900 --workers 1 --continuous-id`
    for a new output file; `read_scores` reads the rows, one per step, checks mode, timeout and that
    `prediction_sha256` is the fingerprint of these predictions, and `attach_scores` writes `score.json` and a `score`
    entry into `summary.json`. Regressions are read as far as the scorer measures them (below).
 
-**Interfaces.** None of `run.py`, `runtime.py`, `config.py` changed. `__main__.py` gained the `chainswe` command; the
-`run` command is unchanged.
+**Interfaces.** `run.py` and `config.py` are unchanged. `runtime.py` gained one operation in fix round 1,
+`ContainerRuntime.restart` (stop the container, start it again), with the fake's. `__main__.py` gained the
+`chainswe` command; the `run` command is unchanged.
 
 **Choices a reader should know, each the same for every arm:**
 - A step's `wall_clock`, `session_end` or `task_accepted` stop lets the chain go on (the runner goes on after a
@@ -49,12 +52,56 @@ row format from the datasets-server `/rows` API, its `features` list and one `le
 - The runner's revert of `pyproject.toml`, `tox.ini` and `setup.py` in the workspace is not copied; those files (and
   `uv.lock`) are left out of the diff, as the runner leaves them out. An agent's change to them is kept in its
   workspace but not scored, as in the runner when its revert fails.
-- The diff is made with `--binary` and forced `a/` `b/` prefixes; the runner's has neither, so a binary change in
-  the runner's patch would not apply.
-- Which `patch_source` each arm uses is open: the runner counts the working tree; consult part 4 says "For the
-  single arms, it is what they committed", and for the ATRIO arm only merged work. The CTO's call.
+- The diff is made with `--binary`, forced `a/` `b/` prefixes and the other fixed options below; the runner's has
+  neither, so a binary change in the runner's patch would not apply.
+- **A step's end commit follows consult part 4, "Outcome"** (the TL's decision, fix round 1): tests run on the final
+  `main`, "for the ATRIO arm only merged work counts; for the single arms, what they committed". So the ATRIO arm's
+  end commit is the tip of `refs/heads/main`, and a single arm's is the commit it left checked out (`HEAD`). The
+  driver adds and commits nothing: uncommitted and untracked work counts for no arm. This differs from ChainSWE's
+  runner, which commits the whole working tree after each bug (`utils.py` L245-L262). The configuration names the
+  kind of arm (`arm_kind`: `atrio` or `single`); the old `patch_source` is refused.
+- **The repository-folder rule is the runner's, and differs from the scorer's.** `detect_repo_dir` follows the
+  runner (`main.py` L50-L65): a `cd /X` anywhere in the first bug's `test_cmds`, then the image's WORKDIR, then
+  `/app` when `source` is `swebench-pro` compared case-blind, else `/testbed`. The scorer (`evaluate.py` L123-L124)
+  takes `cd` only at the start of `test_cmds` or after `&&` (`(?:^|&&)\s*cd`) and compares `source` exactly; and a
+  WORKDIR of `/` is read here as unset. Where the two rules disagree (a `cd` after `;` or inside a subshell, a
+  `source` spelled `SWEBench-Pro`), the agent's repository folder, and so the root of its patch, would not be the
+  one the scorer applies the patch in. Unlikely on the dataset's `test_cmds`, not checked over the split; a sweep
+  of the split's rows for disagreement is cheap and belongs with integration step 1.
 
-## What each test proves (39 new, 87 in all, all pass)
+## Fix round 1 (review `board/reviews/d2-chainswe.md`, FAIL at `9ebc7c8`)
+
+1. **BLOCKING, a step's processes outlived it: fixed.** The chain's container now runs its own keep-alive process
+   as root. After each step's `Run` returns (its transcripts already copied out), the chain stops the container and
+   starts it again through the new `ContainerRuntime.restart` (`docker stop -t 0`, then `docker start`): stopping
+   ends every process in the container, its files stay. Then, as root, `S_AGENT_PROCS` reads `/proc/<pid>/status`
+   and lists every process whose real, effective, saved or filesystem uid is the agent's. Any left: the chain stops
+   with `agent_processes_remain` (pids logged); a restart or a check that fails: `agent_processes_unverified`. In
+   both cases the step is marked `unverified`, its patch is not taken (its `model_patch` stays `""`, so it must not
+   be read as a scored failure), and no further step runs. Only after a clean check are the end commit and the
+   patch taken. The same check runs before every step. The driver's own git commands run with hooks off and
+   `core.fsmonitor` empty, so no command from the repository's config starts a process of the agent's user.
+2. **The end of a step** is the tip of `main` (ATRIO arm) or `HEAD` (single arms), as above; the working-tree
+   commit is gone.
+3. **The diff is immune to the repository's settings.** `S_DIFF` passes `-c` overrides, which outrank the
+   repository's config, and explicit options: `-U3` and `diff.context=3` (the scorer applies with a plain
+   `git apply`, `evaluate.py` L137, which refuses zero-context hunks), `--inter-hunk-context=0`,
+   `diff.suppressBlankEmpty=false`, `--no-renames`, `diff.relative=false`, `diff.noprefix=false`,
+   `diff.mnemonicPrefix=false` and forced `a/` `b/` prefixes, `--no-ext-diff`, `--no-textconv`, `--no-color`,
+   `--binary --full-index`, `--submodule=short`, `--diff-algorithm=myers`.
+4. **Earlier steps' transcripts and session files are gone before the next step.** The step's `Run` copies its
+   transcripts out (as before); after the restart, the check and the patch, the chain removes the step's whole
+   Claude Code folder (`CLAUDE_CONFIG_DIR`, `/tmp/atrio-bench-cc-config/step-NN`) as root and checks it is gone;
+   a removal that fails stops the chain (`cleanup_failed`).
+5. **Every step's end commit is in a bundle, the last one included.** After each step's patch, `S_BUNDLE` sets
+   `refs/atrio-bench/task-start` and `refs/atrio-bench/step-NN-end` for every step so far from the chain's record
+   (deleting any other ref there), bundles the repository with `--all`, and the driver checks the bundle's heads
+   name every one of them before copying it to `repo.bundle` in the chain folder (rewritten after each step). A
+   commit no branch reaches any more is still in it. A failed bundle is logged and recorded on the step; the patch,
+   taken already, stands.
+6. **The repository-folder rule** is recorded above as the runner's, with how it differs from the scorer's.
+
+## What each test proves (51 new, 99 in all, all pass)
 
 `python -m unittest discover -s driver/tests -t .` with Python 3.14 (the only one on the machine); the new files
 parse under the 3.12 grammar (`ast.parse(..., feature_version=(3, 12))`).
@@ -74,15 +121,24 @@ repository holding the base, and a patch already present each stop the run as a 
 could not run and a git error in the leak check each stop it as an error, not as clean; the leak-check folder is
 removed also when the check fails.
 
-**The shell steps for real (`ShellStepsTest`, 4).** The adapter's own scripts, run with `sh` and git 2.51 on local
+**The shell steps for real (`ShellStepsTest`, 8).** The adapter's own scripts, run with `sh` and git 2.51 on local
 repositories built in a temporary folder (skipped where `sh` or `git` is missing): the rebuild keeps the base's tree
 id, leaves one commit, no tag and only `refs/heads/main`, and the target commit's object is gone; ignored files stay
 and untracked ones go. The leak check tells a patch whose result is present (`present`), one not applied (nothing)
 and git's own error (exit 4) apart, so git apply's exit 1 and 128 were seen, on this git. A step's diff, with
-`diff.noprefix` set in the repository, applies with `git apply` to a copy of the base and reproduces a changed file, a
-new file and a binary file, and leaves `setup.py` out. With `"committed"`, only the agent's commit is in the diff.
+`diff.noprefix`, `diff.mnemonicPrefix`, `diff.context=0`, `diff.interHunkContext`, `diff.suppressBlankEmpty`,
+`diff.renames=copies`, `diff.external` and `color.diff=always` set in the repository, has three lines of context, a
+blank context line kept, no rename and no colour, applies with a plain `git apply` to a copy of the start, and
+reproduces a changed file, a new file, a binary file and a moved file, leaving `setup.py` out. A single arm's end is
+what it committed on the branch it left checked out, its uncommitted and untracked work not counted; the ATRIO arm's
+end is the tip of `main`, unmerged work on a checked-out branch not counted until it is merged; a missing `main` is
+an error, not an empty patch. The process check, on a process table built in the temporary folder, lists the pids
+whose real or effective uid is the agent's, skips one that ended mid-check, and exits 3 when there is no table. The
+bundle holds a ref for the start and every step's end, also one no branch reaches after a `git reset`, drops a
+planted ref under `refs/atrio-bench/`, and a mirror clone of it diffs step 1's commits.
 
-**The chain against the fake (`ChainTest`, 13).** Three steps in one container (one start, one removal, last), each
+**The chain against the fake (`ChainTest`, 20).** Three steps in one container (one start as root, one removal,
+last), each
 prompt the bug's own text after `--`, each in the repository folder, each diff from the previous step's end to its
 own; the predictions line has exactly the runner's keys, the gold patch kept and each bug's own `model_patch`; the
 chain's token stop is carried (step 2 gets 20000 - 16870) and ends the chain with step 3 not run and `""`; no budget
@@ -91,7 +147,18 @@ diff; a failed capture ends the chain and is not an empty patch; a leak stops be
 still goes; a root agent is refused before the repository is touched; an interruption in step 2 removes the
 container, writes the summary and predictions (step 1's patch kept) and is raised; the repository folder is detected
 from WORKDIR when not configured, and an unreadable WORKDIR is an error, not a default; the key is in no record, and
-a patch holding it is redacted.
+a patch holding it is redacted. Fix round 1: each step ends, in order, with its Run's transcript copy, the restart,
+the process check (as root, on the agent's uid), the end commit, the diff, the bundle and the removal of its Claude
+Code folder as root, and the check runs again before the next step; a process the fake's step-1 session leaves
+running writes while the Run collects but never after the restart, so never after the patch is taken nor in step 2;
+a process the restart does not end stops the chain as `agent_processes_remain`, the step `unverified`, no end
+commit, no diff, no further session, `""` patches; a check that cannot run and a restart that fails each stop it as
+`agent_processes_unverified`; the ATRIO arm's steps end at `refs/heads/main`, the single arm's at `HEAD`; the last
+bundle holds the task start and all three step ends and is in the chain folder; a bundle missing a ref is logged
+and the patches stand.
+
+**The Docker runtime (`test_docker_runtime`, 1 new).** `restart` runs `docker stop -t 0 <id>`, then
+`docker start <id>`.
 
 **Scoring (`ScoringTest`, 6).** The scorer's command line, and refusal of an output file that exists; the rows read
 per step with a regression (`regression_of`) and a blocked step (`blocked_by`); rows of other predictions, another
@@ -100,6 +167,18 @@ prints the scorer's command and reads the scores.
 
 ## What is NOT proven
 
+- **That `docker stop` ends every process and keeps the files is verified only in the integration steps** (step 2
+  below). The unit tests prove the order (restart, check, then the patch; the check before every step) against the
+  fake runtime, whose restart ends its pretend processes by definition, and the check's script against a process
+  table built in a folder. Not seen on the images: that `docker stop -t 0` with the keep-alive as root ends the
+  processes `docker exec` started as the agent's user (Docker's documented behaviour: the container's processes end
+  with its main process); that `docker start` keeps `/tmp` and the repository; that `/proc/<pid>/status` is readable
+  by root there; that a daemon configured with `--init` changes nothing (its init would run as root too).
+- **What the check does not see.** It lists processes by uid. A process the agent got running as another user (a
+  setuid helper, `sudo` where an image allows it) is not listed, though the restart ends it as it ends every process.
+  Files the agent left outside the repository (`/tmp`, its home folder) stay for the next step, as its workspace
+  does; only the step's Claude Code folder is removed.
+- **The bundle on the images' git**: `update-ref --stdin` and `bundle list-heads` were run only with git 2.51 here.
 - **No real dataset row through the runtime.** The fixture is hand-written after the `/rows` features; one real row
   was read only to confirm the fields and types. No row has gone through a real container.
 - **No scorer run.** The predictions shape, the flags, the row fields and the fingerprint are checked only against
@@ -139,15 +218,21 @@ On the benchmark's machine, as `bench`, after D1's integration steps 1 and 2 hav
    run `prepare_repository` through `DockerCliRuntime`; check by hand in the container, as the agent's user: `git
    log --all` shows one commit, `git tag` and `git remote` are empty, `git cat-file -e <bug 2's commit_hash>` fails,
    the tree id equals the base's, `/var/tmp/atrio-bench-leakcheck` is gone; the images' git version is recorded.
-   Then a sweep of the same steps over every image of the split, to count how many pass.
+   Then a sweep of the same steps over every image of the split, to count how many pass. **The restart, on the
+   same container:** as the agent's user, start `sh -c 'sleep 10000 & echo x > /tmp/kept'`, and a `nohup` loop that
+   appends to a file in the repository; call `DockerCliRuntime.restart`; then, as root, `S_AGENT_PROCS` with the
+   agent's uid prints nothing, `ps` (where the image has it) shows no `sleep`, `/tmp/kept` and the repository are
+   still there, and the repository file grows no more.
 3. **The scorer on the gold patches.** A predictions file whose `model_patch` is each bug's gold `patch`, scored with
    `score-command` in a checkout of `C-lister/SWE-Edit` at `cdf4907` (`git rev-parse HEAD` must match): every step
    must resolve. That shows the shape, the flags and `read-scores` on real rows. Then the same with one gold patch
    emptied: that step fails, the later ones are `prior_step_failed`.
-4. **The dry run**: one ChainSWE task (one sequence, the shortest of the split), the plain arm, the cheapest model
-   tier, `patch_source: "working_tree"`, the runner's 1800 s per step, a small token safety stop and dollar
-   backstop. Check: one container, removed at the end; each step's prompt is its bug's text; each step's
-   `model_patch` equals `git diff` of the step's commits in the final bundle; `predictions.jsonl` scores with step 3's
-   command; `summary.json` holds the score; the run folder holds no key and no machine path.
+4. **The dry run**: one ChainSWE task (one sequence, the shortest of the split), the plain arm
+   (`arm_kind: "single"`), the cheapest model tier, the runner's 1800 s per step, a small token safety stop and dollar
+   backstop. Check: one container, removed at the end; each step's prompt is its bug's text; the log shows, for each
+   step, `container_restarted` and `agent_processes_checked` before `step_end`, and `session_files_removed` after;
+   each step's `model_patch` equals `git diff refs/atrio-bench/step-<k-1>-end refs/atrio-bench/step-<k>-end` (from
+   `task-start` for step 1) in the chain's `repo.bundle`, the last step's included; `predictions.jsonl` scores
+   with step 3's command; `summary.json` holds the score; the run folder holds no key and no machine path.
 5. **A regression on purpose.** A predictions file whose step-2 patch reverts step 1's gold fix: the scorer must name
    it in `regression_of` on step 2.
