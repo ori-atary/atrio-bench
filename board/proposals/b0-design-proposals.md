@@ -43,3 +43,10 @@ accepted until the CTO answers.
 - **What it means:** the driver needs two launch shapes, not one: ATRIO inside the task container, and ATRIO in the
   benchmark's Linux distribution, working on a container. The TL plans phase D for both unless the CTO decides
   otherwise.
+
+## The CTO's answers (`atrio-20261217-9/cto/4`, 2026-12-17)
+
+- **P1:** ChainSWE stays the main benchmark. Its wrapper for an outside agent is phase D's work.
+- **P2:** SWE-Chain is not added. Its per-chain cost is beyond this epic; it goes on the later list.
+- **P3:** SWE-EVO's condition is met through a scorer adapter. It stays secondary.
+- **P4:** Phase D plans both launch shapes, re-sized at the checkpoint.
