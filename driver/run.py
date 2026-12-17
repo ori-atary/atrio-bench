@@ -1,13 +1,23 @@
 """One run: launch, stops, collection.
 
 A run starts a fresh container from the task's image, gives Claude Code a configuration folder
-of its own (``CLAUDE_CONFIG_DIR``), runs ``claude -p`` in it with streamed JSON output, and stops
-at the first of:
+of its own (``CLAUDE_CONFIG_DIR``) and a root-owned settings file, runs ``claude -p`` in it with
+streamed JSON output, and stops at the first of:
 
-- ``session_end``: the session ended by itself and nothing asks for another turn (the plain arm);
+- ``session_end``: the session ended by itself with a clean result and nothing asks for another
+  turn (the plain arm);
 - ``wall_clock``: the run's wall-clock limit;
 - ``token_safety_stop``: the run's tokens reached the safety stop;
-- ``task_accepted``: the CTO recorded the task accepted (ATRIO arm; ``AcceptanceHook``, lane D3).
+- ``task_accepted``: the CTO recorded the task accepted (ATRIO arm; ``AcceptanceHook``, lane D3);
+- ``max_budget_usd``: the run's dollar backstop is spent, either as the session's own result
+  (subtype ``error_max_budget_usd``) or because nothing of it is left for another launch;
+- ``error_result``: the session's last result is an error (an ``error_*`` subtype, or
+  ``is_error`` true); it is never handed on as a question;
+- ``no_result``: the session ended by itself without printing a result;
+- ``interrupted``: the driver itself was interrupted (Ctrl-C, ``SystemExit``); the session in the
+  container is killed, the run is collected and the container removed, then the interruption is
+  raised again;
+- ``error``: the driver failed; the collection still runs.
 
 It then collects the run folder:
 
@@ -27,6 +37,8 @@ Scoring is not done here (lane D2).
 from __future__ import annotations
 
 import json
+import math
+import re
 import shutil
 import time
 from abc import ABC, abstractmethod
@@ -37,7 +49,7 @@ from .config import RunConfig
 from .credential import KeySource, Redactor
 from .log import DriverLog, utc_now_iso
 from .runtime import EOF, ContainerRuntime
-from .tokens import LiveEstimate, TokenLedger
+from .tokens import CUMULATIVE_SINCE, LiveEstimate, TokenLedger, result_total
 
 # The variable Claude Code reads the API key from in print mode
 # (code.claude.com/docs/en/env-vars, ANTHROPIC_API_KEY; headless runs: ATRIO harness facts).
@@ -46,9 +58,20 @@ KEY_VARIABLE = "ANTHROPIC_API_KEY"
 # Inside the container. Generic paths, so the records carry no machine path.
 BUNDLE_PATH = "/tmp/atrio-bench-final.bundle"
 
+# The run's settings, written as root (mode 644, in a root-owned folder) and passed with
+# ``--settings``, so the agent, which never runs as root (config.py), cannot rewrite them. Claude
+# Code reloads settings files when they change, "including edits to ``permissions``"
+# (code.claude.com/docs/en/settings), so a file in the agent-writable CLAUDE_CONFIG_DIR could be
+# edited mid-run. Command-line settings rank above user and project settings, and a deny rule at
+# any level holds (settings, "Settings precedence"); permission-modes lists ``--settings`` among the
+# sources that may set ``bypassPermissions``. NOT VERIFIED on a run; see the lane file.
+SETTINGS_PATH = "/etc/atrio-bench/settings.json"
+ROOT_USER = "0"
+
 # Read deny rules written into the run's settings. `//` anchors at the filesystem root
 # (code.claude.com/docs/en/permissions, path patterns); the docs call Read deny rules a
-# "best-effort attempt" for Grep and Glob. NOT VERIFIED that they hold in bypassPermissions mode.
+# "best-effort attempt" for Grep and Glob. Documented to hold in every mode: "Deny rules block in
+# every mode, including ``bypassPermissions``" (permission-modes). Not verified on a run.
 READ_DENY = ["Read(//proc/**)"]
 
 
@@ -92,14 +115,16 @@ class NeverAccepted(AcceptanceHook):
 
 
 class Continuation(ABC):
-    """What follows a session that ended by itself: another turn, or nothing.
+    """What follows a session that ended by itself with a clean result: another turn, or nothing.
 
     For the scripted CEO (a later lane) it reads the session's final text as a question and
     returns the answer as a resumed turn, with the per-question log fields in ``Turn.answer``.
+    It is called only with a result whose ``subtype`` is ``success`` and whose ``is_error`` is
+    not true; an error result or a missing one stops the run first.
     """
 
     @abstractmethod
-    def next_turn(self, ctx: RunContext, last_result: dict | None) -> Turn | None: ...
+    def next_turn(self, ctx: RunContext, last_result: dict) -> Turn | None: ...
 
 
 class NoContinuation(Continuation):
@@ -109,33 +134,41 @@ class NoContinuation(Continuation):
         return None
 
 
-def session_argv(cfg: RunConfig, turn: Turn) -> list[str]:
+def session_argv(cfg: RunConfig, turn: Turn, budget_usd: float | None = None) -> list[str]:
     """The Claude Code command line of one session.
 
     Flags: ``-p`` print mode; ``--output-format stream-json`` with ``--verbose``, as the headless
-    page's streaming example pairs them; ``--model``; ``--max-budget-usd``, the spend backstop,
-    print mode only; ``--resume <id>`` to continue a session under the same id
+    page's streaming example pairs them; ``--model``; ``--max-budget-usd``, print mode only, here
+    what is left of the run's backstop (see ``Run._launch_budget``); ``--settings``, the run's
+    root-owned settings file; ``--resume <id>`` to continue a session under the same id
     (code.claude.com/docs/en/headless, cli-reference). No ``--permission-mode``: the mode comes
-    from the run's settings file.
+    from the settings file. ``--`` ends the options, so a prompt that begins with ``-`` is not
+    read as a flag (NOT VERIFIED that the CLI honours ``--``; integration step 2).
     """
+    budget = cfg.max_budget_usd if budget_usd is None else budget_usd
     argv = [cfg.cli_bin, "-p", "--output-format", "stream-json", "--verbose",
-            "--model", cfg.model, "--max-budget-usd", _num(cfg.max_budget_usd)]
+            "--model", cfg.model, "--max-budget-usd", _num(budget),
+            "--settings", SETTINGS_PATH]
     if turn.resume_session:
         argv += ["--resume", turn.resume_session]
-    return argv + [turn.prompt]
+    return argv + ["--", turn.prompt]
 
 
 def _num(x: float) -> str:
     return str(int(x)) if float(x).is_integer() else repr(float(x))
 
 
-def run_settings(cfg: RunConfig) -> dict:
-    """The run's user settings, written to CLAUDE_CONFIG_DIR/settings.json.
+def _version(text: str | None) -> tuple[int, int, int] | None:
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", text or "")
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
 
-    ``CLAUDE_CONFIG_DIR`` moves the user-level files, settings included (code.claude.com/docs/en/
-    settings, "Find or create your settings files"). ``permissions.defaultMode`` values ``auto`` and
-    ``bypassPermissions`` take effect only from user or managed settings (same page), so the
-    mode is set here and not in the task repository's ``.claude/``.
+
+def run_settings(cfg: RunConfig) -> dict:
+    """The run's settings, written root-owned to ``SETTINGS_PATH`` and passed with ``--settings``.
+
+    ``permissions.defaultMode`` values ``auto`` and ``bypassPermissions`` take no effect from
+    project settings (code.claude.com/docs/en/settings), so the mode is set here and not in the
+    task repository's ``.claude/``.
     """
     return {"permissions": {"defaultMode": cfg.permission_mode, "deny": list(READ_DENY)}}
 
@@ -146,13 +179,28 @@ def session_env(cfg: RunConfig) -> dict[str, str]:
     ``CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`` strips credentials from the environments of the
     subprocesses Claude Code starts (Bash, hooks, stdio MCP servers) and, on Linux, runs Bash in
     its own PID namespace so it cannot read other processes' environments through /proc
-    (code.claude.com/docs/en/env-vars, "What the subprocess environment scrub removes").
+    (code.claude.com/docs/en/env-vars, "What the subprocess environment scrub removes"). The
+    namespace is the expected weak point: Docker's default seccomp profile denies creating one;
+    see driver/README.md, "The credential".
     """
     return {
         "CLAUDE_CONFIG_DIR": cfg.config_dir,
         "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
         "DISABLE_AUTOUPDATER": "1",
     }
+
+
+def _result_stop(last: dict | None, n: int) -> dict | None:
+    """A stop for a session whose own end is not a clean result; None if it is clean."""
+    if last is None:
+        return {"reason": "no_result", "session": n}
+    subtype, is_error = last.get("subtype"), last.get("is_error") is True
+    if subtype == "error_max_budget_usd":
+        return {"reason": "max_budget_usd", "session": n, "subtype": subtype,
+                "is_error": is_error}
+    if is_error or subtype != "success":
+        return {"reason": "error_result", "session": n, "subtype": subtype, "is_error": is_error}
+    return None
 
 
 class Run:
@@ -170,13 +218,15 @@ class Run:
         self.poll_s = poll_s
         self.ledger = TokenLedger()
         self.pidfile = f"{config.config_dir}/session.pid"
+        self._handle = None  # the running session's handle, while one runs
 
     # -- the whole run ------------------------------------------------------------------------
     def execute(self) -> dict:
         cfg = self.cfg
         if self.run_dir.exists():
             raise FileExistsError(f"the run folder for {cfg.run_id} exists already")
-        key = self.key_source.get_key()
+        # Stripped before use and before redaction, whatever the key source.
+        key = self.key_source.get_key().strip()
         self.redactor = Redactor([key])
         if self.redactor.found_in(cfg.raw):
             raise ValueError("the configuration file holds the API key; refused")
@@ -190,54 +240,88 @@ class Run:
         stop: dict = {"reason": "error"}
         container = None
         ctx = None
+        interrupted: BaseException | None = None
         try:
-            container = self.runtime.start(cfg.image, cfg.container_name, cfg.container_user,
-                                           {"atrio-bench.run": cfg.run_id})
-            self.log.event("container_started", image=cfg.image, container=cfg.container_name)
-            ctx = RunContext(cfg, container, self.runtime, self.ledger)
-            self._prepare(container)
-            stop = self._turns(ctx)
-        except Exception as e:  # recorded, then the collection still runs
-            self.log.event("error", during="run", error=f"{type(e).__name__}: {e}")
-            stop = {"reason": "error", "error": f"{type(e).__name__}: {e}"}
-        elapsed = self.clock.monotonic() - self.start
-        self.log.event("stop", reason=stop["reason"], elapsed_s=round(elapsed, 3),
-                       tokens=self.ledger.total(),
-                       **{k: v for k, v in stop.items() if k != "reason"})
-        collected = {}
-        if container is not None:
-            collected = self._collect(container, ctx)
             try:
-                self.runtime.stop_and_remove(container)
-                self.log.event("container_removed", container=cfg.container_name)
-            except Exception as e:
-                self.log.event("error", during="remove", error=f"{type(e).__name__}: {e}")
+                container = self.runtime.start(cfg.image, cfg.container_name, cfg.container_user,
+                                               {"atrio-bench.run": cfg.run_id})
+                self.log.event("container_started", image=cfg.image, container=cfg.container_name)
+                ctx = RunContext(cfg, container, self.runtime, self.ledger)
+                self._prepare(container)
+                stop = self._turns(ctx)
+            except Exception as e:  # recorded, then the collection still runs
+                self.log.event("error", during="run", error=f"{type(e).__name__}: {e}")
+                stop = {"reason": "error", "error": f"{type(e).__name__}: {e}"}
+            except BaseException as e:  # Ctrl-C or SystemExit: end the session, keep the record
+                interrupted = e
+                stop = {"reason": "interrupted", "error": type(e).__name__}
+                self.log.event("error", during="run", error=f"interrupted: {type(e).__name__}")
+                if container is not None:
+                    self._end_session(container)
+            elapsed = self.clock.monotonic() - self.start
+            self.log.event("stop", reason=stop["reason"], elapsed_s=round(elapsed, 3),
+                           tokens=self.ledger.total(),
+                           **{k: v for k, v in stop.items() if k != "reason"})
+            collected = {}
+            if container is not None:
+                collected = self._collect(container, ctx)
+        finally:
+            # Whatever happened, even a second interruption, the container goes, and with it
+            # every process in it: a killed local ``docker exec`` client does not end them.
+            if container is not None:
+                try:
+                    self.runtime.stop_and_remove(container)
+                    self.log.event("container_removed", container=cfg.container_name)
+                except Exception as e:
+                    self.log.event("error", during="remove", error=f"{type(e).__name__}: {e}")
         summary = {
             "run_id": cfg.run_id, "task_id": cfg.task_id, "arm": cfg.arm, "model": cfg.model,
             "image": cfg.image, "stop": stop, "wall_clock_s": round(elapsed, 3),
+            "max_budget_usd": cfg.max_budget_usd,
             "tokens": self.ledger.summary(),
             "cli_version": getattr(self, "cli_version", None),
             "sessions": ctx.sessions if ctx else [], "collected": collected,
         }
         self._write_text(self.run_dir / "summary.json", json.dumps(summary, indent=2))
         self._final_secret_check()
+        if interrupted is not None:
+            raise interrupted
         return summary
 
     # -- before the first session -------------------------------------------------------------
     def _prepare(self, container: str) -> None:
         cfg = self.cfg
+        # The agent must not be root, also when a named user maps to uid 0 (config.py, why).
+        u = self.runtime.exec(container, ["id", "-u"], user=cfg.container_user)
+        uid = u.stdout.strip()
+        if u.code != 0 or not uid or uid == "0":
+            raise RuntimeError(f"the container user {cfg.container_user!r} is root or unknown "
+                               f"(id -u: {uid or u.stderr.strip()!r}); refused")
+        self.log.event("agent_user", user=cfg.container_user, uid=uid)
+        r = self.runtime.exec(container, ["mkdir", "-p", cfg.config_dir], user=cfg.container_user)
+        if r.code != 0:
+            raise RuntimeError(f"could not make the run's config folder: {r.stderr.strip()}")
         settings = json.dumps(run_settings(cfg), indent=2)
-        r = self.runtime.exec(container, ["sh", "-c",
-                                          'mkdir -p "$1" && printf %s "$2" > "$1/settings.json"',
-                                          "sh", cfg.config_dir, settings], user=cfg.container_user)
+        r = self.runtime.exec(container, [
+            "sh", "-c",
+            'd=$(dirname "$1") && mkdir -p "$d" && printf %s "$2" > "$1" '
+            '&& chmod 755 "$d" && chmod 644 "$1"',
+            "sh", SETTINGS_PATH, settings], user=ROOT_USER)
         if r.code != 0:
             raise RuntimeError(f"could not write the run's settings: {r.stderr.strip()}")
-        self.log.event("settings_written", path=f"{cfg.config_dir}/settings.json",
+        self.log.event("settings_written", path=SETTINGS_PATH, owner="root",
                        settings=json.loads(settings))
         v = self.runtime.exec(container, [cfg.cli_bin, "--version"], env=session_env(cfg),
                               user=cfg.container_user)
         self.cli_version = v.stdout.strip() if v.code == 0 else None
         self.log.event("cli_version", version=self.cli_version, exit_code=v.code)
+        ver = _version(self.cli_version)
+        if ver is None or ver < CUMULATIVE_SINCE:
+            self.ledger.warnings.append(
+                f"Claude Code version {self.cli_version!r} is not known to be "
+                f"{'.'.join(map(str, CUMULATIVE_SINCE))} or later: a resumed session's totals may "
+                "start at zero, and the token sum and the budget carried across resumes may "
+                "undercount")
 
     # -- the turns ------------------------------------------------------------------------------
     def _over_limits(self) -> dict | None:
@@ -248,16 +332,37 @@ class Run:
             return {"reason": "token_safety_stop", "limit": tss}
         return None
 
+    def _launch_budget(self) -> float | None:
+        """What is left of the run's ``max_budget_usd`` for the next launch; None if nothing is.
+
+        ``--max-budget-usd`` caps one launch, and on ``--resume`` "totals restored from earlier
+        runs don't count toward it" (cli-reference). So each launch gets the run's cap less the
+        spend so far: per session id the largest ``total_cost_usd`` seen, summed (tokens.py). That
+        figure is cumulative only from v2.1.277, and a launch that ends with no result adds
+        nothing to it, so the carried budget can be too large in those cases; the token safety
+        stop, which the driver applies itself, stays the run's firm stop.
+        """
+        left = self.cfg.max_budget_usd - self.ledger.spent_usd()
+        left = math.floor(round(left * 10000, 6)) / 10000  # rounded down to 1/100 cent
+        return left if left > 0 else None
+
     def _turns(self, ctx: RunContext) -> dict:
         turn = Turn(prompt=self.cfg.prompt)
         n = 0
         while True:
+            budget = self._launch_budget()
+            if budget is None:
+                return {"reason": "max_budget_usd", "limit_usd": self.cfg.max_budget_usd,
+                        "spent_usd": round(self.ledger.spent_usd(), 6)}
             n += 1
-            stop, last = self._session(ctx, n, turn)
+            stop, last = self._session(ctx, n, turn, budget)
             if stop:
                 return stop
             if self.acceptance.task_accepted(ctx):
                 return {"reason": "task_accepted"}
+            end = _result_stop(last, n)
+            if end:
+                return end
             nxt = self.continuation.next_turn(ctx, last)
             if nxt is None:
                 return {"reason": "session_end", "session": n}
@@ -268,21 +373,25 @@ class Run:
                 return over
             turn = nxt
 
-    def _session(self, ctx: RunContext, n: int, turn: Turn) -> tuple[dict | None, dict | None]:
+    def _session(self, ctx: RunContext, n: int, turn: Turn,
+                 budget: float) -> tuple[dict | None, dict | None]:
         cfg = self.cfg
         sdir = self.run_dir / "sessions" / f"{n:02d}"
         sdir.mkdir(parents=True)
-        argv = session_argv(cfg, turn)
+        argv = session_argv(cfg, turn, budget)
+        before = self.ledger.session_total(turn.resume_session) if turn.resume_session else 0
         # A small shell wrapper records the session's process id, so the driver can send it
         # SIGINT at a stop: the headless page says SIGINT ends the turn, while SIGTERM leaves it
         # unfinished with no result (code.claude.com/docs/en/headless, "Stop a run with SIGTERM").
         wrapped = ["sh", "-c", 'echo $$ > "$0"; exec "$@"', self.pidfile] + argv
         self.log.event("launch", session=n, argv=argv, resume=turn.resume_session,
-                       model=cfg.model, max_budget_usd=cfg.max_budget_usd,
+                       model=cfg.model, max_budget_usd=budget,
+                       run_max_budget_usd=cfg.max_budget_usd,
                        env=sorted(session_env(cfg)) + [KEY_VARIABLE])
         handle = self.runtime.exec_stream(ctx.container, wrapped, env=session_env(cfg),
                                           secret_env={KEY_VARIABLE: self._key},
                                           user=cfg.container_user, workdir=cfg.repo_dir)
+        self._handle = handle
         live = LiveEstimate()
         results: list[dict] = []
         session_id = turn.resume_session
@@ -329,29 +438,60 @@ class Run:
             if not ended:
                 ended = self._interrupt(ctx.container, handle, take)
         code = handle.wait(timeout=10)
+        self._handle = None
         if session_id and not results:
-            self.ledger.add_lower_bound(session_id, live.total())
+            if self.ledger.has_result(session_id):
+                # A resumed launch that printed no result: whether its spend was saved into the
+                # session's totals (and so reaches a later result) is not known. Say so.
+                self.ledger.warnings.append(
+                    f"session {session_id}: launch {n} printed no result; its {live.total()} "
+                    "tokens from assistant messages are not in the sum")
+            else:
+                self.ledger.add_lower_bound(session_id, live.total())
         elif session_id and live.total():
             # Messages after the last result are not in any modelUsage figure: say so.
             self.ledger.warnings.append(
                 f"session {session_id}: {live.total()} tokens after its last result are not in "
                 "its modelUsage figure")
+        last = results[-1] if results else None
+        if (turn.resume_session and last is not None and session_id == turn.resume_session
+                and result_total(last) <= before):
+            self.ledger.warnings.append(
+                f"session {session_id}: the resumed launch {n} reports {result_total(last)} "
+                f"tokens, not above the {before} before it; Claude Code before "
+                f"{'.'.join(map(str, CUMULATIVE_SINCE))}, or after a launch that did not exit "
+                "normally, starts a resumed session's totals at zero, so the sum may undercount")
         self._write_text(sdir / "results.json", json.dumps(results, indent=2))
         self._write_text(sdir / "stderr.txt", handle.stderr_text())
+        cumulative = self.ledger.session_total(session_id) if session_id else 0
+        same = session_id is not None and session_id == turn.resume_session
         record = {"n": n, "session_id": session_id, "exit_code": code,
                   "results": len(results), "resumed": turn.resume_session,
-                  "tokens": self.ledger.session_total(session_id) if session_id else 0,
+                  "result_subtype": last.get("subtype") if last else None,
+                  "result_is_error": last.get("is_error") if last else None,
+                  "max_budget_usd": budget,
+                  # The session's running total after this launch, over all its launches: do not
+                  # sum it over launches. launch_tokens is this launch's own increase; summed over
+                  # every launch it gives tokens.total_tokens.
+                  "session_tokens_cumulative": cumulative,
+                  "launch_tokens": max(cumulative - (before if same else 0), 0),
                   "stopped_by_driver": stop is not None}
         ctx.sessions.append(record)
         self.log.event("session_end", **record)
-        return stop, (results[-1] if results else None)
+        return stop, last
+
+    def _signal(self, container: str, sig: str) -> None:
+        """Send ``sig`` to the session's process inside the container, through its pid file."""
+        self.runtime.exec(container, ["sh", "-c", f'kill -{sig} "$(cat "$0")"', self.pidfile],
+                          user=self.cfg.container_user)
+        self.log.event("signal", signal=f"SIG{sig}")
 
     def _interrupt(self, container: str, handle, take) -> bool:
-        """SIGINT, then wait the grace period while still reading, then SIGTERM, then kill."""
+        """SIGINT, then wait the grace period while still reading, then SIGTERM, then SIGKILL
+        inside the container and the local kill. Killing only the local ``docker exec`` client
+        would leave the session running in the container."""
         for sig in ("INT", "TERM"):
-            self.runtime.exec(container, ["sh", "-c", f'kill -{sig} "$(cat "$0")"', self.pidfile],
-                              user=self.cfg.container_user)
-            self.log.event("signal", signal=f"SIG{sig}")
+            self._signal(container, sig)
             until = self.clock.monotonic() + self.cfg.interrupt_grace_s
             while self.clock.monotonic() < until:
                 line = handle.read_line(min(self.poll_s, until - self.clock.monotonic()))
@@ -359,9 +499,23 @@ class Run:
                     return True
                 if line is not None:
                     take(line)
+        self._signal(container, "KILL")
         handle.kill()
         self.log.event("signal", signal="local kill")
         return False
+
+    def _end_session(self, container: str) -> None:
+        """On the driver's own interruption: kill the running session in the container, then
+        the local client. The container's removal, which follows, ends anything left."""
+        handle, self._handle = self._handle, None
+        if handle is None:
+            return
+        try:
+            self._signal(container, "KILL")
+        except Exception as e:
+            self.log.event("error", during="end session", error=f"{type(e).__name__}: {e}")
+        handle.kill()
+        self.log.event("signal", signal="local kill")
 
     # -- the collection -------------------------------------------------------------------------
     def _collect(self, container: str, ctx) -> dict:
@@ -431,4 +585,3 @@ class Run:
         self.log.event("secret_check", clean=not leaks, files=leaks)
         if leaks:
             raise RuntimeError(f"the key is in the run folder: {leaks}")
-

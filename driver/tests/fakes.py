@@ -39,15 +39,18 @@ class FakeClock:
 class FakeSession:
     """A scripted session: lines with the seconds before each, then either the end of output
     ('eof') or silence until a signal ('hang'). On a signal in ``responds_to`` it prints
-    ``on_signal_lines`` and ends."""
+    ``on_signal_lines`` and ends. SIGKILL always ends it. With ``raise_after``, the read after
+    the last line raises that exception in the driver (an operator's Ctrl-C, for example)."""
 
     def __init__(self, lines, delay: float = 1.0, after: str = "eof",
-                 responds_to=("INT",), on_signal_lines=(), exit_code: int = 0) -> None:
+                 responds_to=("INT",), on_signal_lines=(), exit_code: int = 0,
+                 raise_after: BaseException | None = None) -> None:
         self.script = [(delay, l) for l in lines]
         self.after = after
         self.responds_to = tuple(responds_to)
         self.on_signal_lines = list(on_signal_lines)
         self.exit_code = exit_code
+        self.raise_after = raise_after
 
 
 class FakeHandle(ExecHandle):
@@ -69,6 +72,9 @@ class FakeHandle(ExecHandle):
             self.clock.advance(delay)
             self.pending.pop(0)
             return line
+        if self.spec.raise_after is not None and not self.eof:
+            exc, self.spec.raise_after = self.spec.raise_after, None
+            raise exc
         if self.eof:
             return EOF
         self.clock.advance(timeout)
@@ -76,7 +82,10 @@ class FakeHandle(ExecHandle):
 
     def signal(self, sig: str) -> None:
         self.signals.append(sig)
-        if sig in self.spec.responds_to:
+        if sig == "KILL":
+            self.pending.clear()
+            self.eof = True
+        elif sig in self.spec.responds_to:
             self.pending.extend((0.0, l) for l in self.spec.on_signal_lines)
             self.eof = True
 
@@ -94,8 +103,11 @@ class FakeHandle(ExecHandle):
 class FakeRuntime(ContainerRuntime):
     def __init__(self, clock: FakeClock, sessions: list[FakeSession],
                  bundle: bytes = b"# v2 git bundle\nFAKE BUNDLE\x00\x01",
-                 transcripts: dict[str, bytes] | None = None, fail_stream: bool = False) -> None:
+                 transcripts: dict[str, bytes] | None = None, fail_stream: bool = False,
+                 cli_version: str = "9.9.9 (fake)", uid: str = "1000") -> None:
         self.clock = clock
+        self.cli_version = cli_version
+        self.uid = uid
         self.sessions = list(sessions)
         self.bundle = bundle
         self.transcripts = transcripts if transcripts is not None else {
@@ -103,6 +115,7 @@ class FakeRuntime(ContainerRuntime):
         self.fail_stream = fail_stream
         self.calls: list[tuple] = []
         self.files: dict[str, str] = {}
+        self.file_owner: dict[str, str | None] = {}
         self.handles: list[FakeHandle] = []
         self.removed = False
 
@@ -112,12 +125,17 @@ class FakeRuntime(ContainerRuntime):
 
     def exec(self, container, argv, env=None, secret_env=None, user=None, workdir=None,
              timeout=None):
-        self.calls.append(("exec", list(argv), dict(env or {}), dict(secret_env or {})))
-        if argv[:2] == ["sh", "-c"] and "settings.json" in argv[2]:
-            self.files[f"{argv[4]}/settings.json"] = argv[5]
+        self.calls.append(("exec", list(argv), dict(env or {}), dict(secret_env or {}), user))
+        if argv == ["id", "-u"]:
+            return ExecResult(0, self.uid + "\n", "")
+        if argv[:2] == ["mkdir", "-p"]:
+            return ExecResult(0, "", "")
+        if argv[:2] == ["sh", "-c"] and "printf" in argv[2]:
+            self.files[argv[4]] = argv[5]
+            self.file_owner[argv[4]] = user
             return ExecResult(0, "", "")
         if argv[-1:] == ["--version"]:
-            return ExecResult(0, "9.9.9 (fake)\n", "")
+            return ExecResult(0, self.cli_version + "\n", "")
         if argv[:2] == ["sh", "-c"] and argv[2].startswith("kill -"):
             sig = argv[2].split()[1][1:]
             if self.handles:

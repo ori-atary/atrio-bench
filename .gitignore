@@ -1,0 +1,8 @@
+# Python bytecode: it holds the absolute path of the machine that compiled it.
+__pycache__/
+*.pyc
+
+# The driver's run folders (driver/README.md, "A run") and other test output.
+runs/
+.coverage
+htmlcov/

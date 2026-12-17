@@ -9,7 +9,7 @@ def base(**over) -> dict:
         "run_id": "smoke-001", "task_id": "task-x", "image": "bench/task-x:frozen",
         "arm": "plain", "model": "sonnet", "prompt": "Solve the task.", "repo_dir": "/work/repo",
         "permission_mode": "bypassPermissions", "wall_clock_limit_s": 3600,
-        "token_safety_stop": 5000000, "max_budget_usd": 20,
+        "token_safety_stop": 5000000, "max_budget_usd": 20, "container_user": "agent",
     }
     d.update(over)
     return d
@@ -51,6 +51,17 @@ class ConfigTest(unittest.TestCase):
                      {"token_safety_stop": 1.5}, {"smoke_run": "yes"}):
             with self.subTest(over=over), self.assertRaises(ConfigError):
                 parse_config(raw(base(**over)))
+
+    def test_the_agent_user_must_be_given_and_not_root(self):
+        d = base()
+        del d["container_user"]
+        with self.assertRaises(ConfigError):
+            parse_config(raw(d))
+        for user in ("root", "0", "0:0", "root:agent", "", " "):
+            with self.subTest(user=user), self.assertRaises(ConfigError):
+                parse_config(raw(base(container_user=user)))
+        self.assertEqual(parse_config(raw(base(container_user="1000:1000"))).container_user,
+                         "1000:1000")
 
     def test_not_json_refused(self):
         with self.assertRaises(ConfigError):

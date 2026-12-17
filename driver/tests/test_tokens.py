@@ -40,6 +40,14 @@ class TokenSumTest(unittest.TestCase):
         self.assertEqual(ledger.total(), 18975)
         self.assertEqual(ledger.summary()["sessions"]["sess-aaaa"]["tokens"], 18975)
 
+    def test_spend_is_the_latest_cost_per_session_summed(self):
+        ledger = TokenLedger()
+        ledger.add_result(plain_result())                       # sess-aaaa, 0.05
+        ledger.add_result(fixture_json("result_resumed.json"))  # sess-aaaa, 0.08 cumulative
+        ledger.add_result(dict(plain_result(), session_id="sess-bbbb", total_cost_usd=0.02))
+        self.assertAlmostEqual(ledger.spent_usd(), 0.10)
+        self.assertIn("cumulative", ledger.summary()["method"])
+
     def test_a_lower_later_figure_is_kept_out_and_warned(self):
         ledger = TokenLedger()
         ledger.add_result(plain_result())

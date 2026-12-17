@@ -1,8 +1,8 @@
 """The driver's own log: one JSON object per line, each with a UTC timestamp.
 
-Events: ``container_started``, ``settings_written``, ``cli_version``, ``launch``,
-``session_end``, ``answer``, ``stop``, ``collect``, ``secret_found``, ``container_removed``,
-``error``, ``secret_check``.
+Events: ``container_started``, ``agent_user``, ``settings_written``, ``cli_version``, ``launch``,
+``signal``, ``session_end``, ``answer``, ``stop``, ``collect``, ``secret_found``,
+``container_removed``, ``error``, ``secret_check``.
 
 An ``answer`` event carries the per-question fields of method/scripted-ceo-records-draft.md,
 "What the driver logs per question" (``run``, ``arm``, ``task``, ``step``, ``records_hash``,

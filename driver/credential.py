@@ -28,8 +28,10 @@ class EnvKeySource(KeySource):
         self.variable = variable
 
     def get_key(self) -> str:
-        v = os.environ.get(self.variable, "")
-        if not v.strip():
+        # Stripped: a key with a trailing newline or space would otherwise be redacted only in
+        # that form, and the bare key, as an unquoted ``echo $VAR`` prints it, would pass.
+        v = os.environ.get(self.variable, "").strip()
+        if not v:
             raise RuntimeError(f"the driver's environment has no value in {self.variable}")
         return v
 

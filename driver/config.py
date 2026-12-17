@@ -17,6 +17,8 @@ from pathlib import Path
 # run's permissions come from settings, never from a prompt (consult atrio-20261217-2, part 3).
 PERMISSION_MODES = ("default", "acceptEdits", "plan", "auto", "dontAsk", "bypassPermissions")
 
+ROOT_NAMES = ("root", "0")
+
 _RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 
 
@@ -40,7 +42,7 @@ class RunConfig:
     # later run must give it (method/preregistration-draft.md, "The safety stop").
     token_safety_stop: int | None
     smoke_run: bool
-    container_user: str | None
+    container_user: str  # never root
     cli_bin: str
     config_dir: str
     interrupt_grace_s: float
@@ -98,9 +100,16 @@ def parse_config(raw: bytes) -> RunConfig:
     elif isinstance(tss, bool) or not isinstance(tss, int) or tss <= 0:
         raise ConfigError("'token_safety_stop' must be a positive whole number of tokens, or null")
 
+    # Required, and not root. Claude Code refuses bypassPermissions as root ("cannot be used with
+    # root/sudo privileges", code.claude.com/docs/en/permission-modes), and the run's settings
+    # file is kept from the agent only by being root-owned (run.py, SETTINGS_PATH), which holds
+    # only while the agent is not root. A named user that maps to uid 0 is refused at run time
+    # (run.py, ``id -u``).
     user = d.get("container_user")
-    if user is not None and (not isinstance(user, str) or not user):
-        raise ConfigError("'container_user' must be a non-empty string or absent")
+    if not isinstance(user, str) or not user.strip():
+        raise ConfigError("'container_user' must be given: the agent must not run as root")
+    if user.split(":", 1)[0] in ROOT_NAMES:
+        raise ConfigError("'container_user' must not be root: the agent must not run as root")
 
     config_dir = d.get("config_dir", f"/tmp/atrio-bench-cc-config/{run_id}")
     if not isinstance(config_dir, str) or not config_dir.startswith("/"):
