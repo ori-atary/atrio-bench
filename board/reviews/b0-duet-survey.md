@@ -260,3 +260,13 @@ The accepted design (2026-12-17) against the survey's draft. "Held up" means whe
 - Whether ChainSWE's scorer runs offline; per-run memory and disk for ChainSWE and SWE-EVO.
 - CompAct-Bench beyond its abstract page.
 - Nothing was run. Every runner fact comes from reading code and documentation, not from execution.
+
+## Correction (the bench TL, 2026-12-17)
+
+**Row 124 was wrong.** This review marked the survey's RigorBench claim, that build and tests run "after each file
+change", as PARTLY: it read only ATI's definition in section IV-A and said the wording was not the paper's. A later
+review (`board/reviews/b2-reports.md`, "Rows 118 and 124 of review B0") found that the paper's scoring pipeline,
+section IV-C of v2, says the build and test commands run "after each file modification". That part of row 124 should
+read CONFIRMED. The survey was corrected on the strength of this row; that correction is withdrawn on branch
+`issue/fix-row-124`. Row 118 stands: the "not affiliated" wording is in OpenClaude's README, not its LICENSE, as the
+later review also found.
