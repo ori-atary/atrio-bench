@@ -1,0 +1,16 @@
+{
+  "_note": "HAND-WRITTEN, not captured: the result of a --resume of sess-aaaa after stream_plain.jsonl. Per agent-sdk/cost-tracking ('Accumulate costs across multiple calls') a resumed call's totals include the session's earlier spend, so every figure here is the earlier one plus this call's.",
+  "type": "result",
+  "subtype": "success",
+  "session_id": "sess-aaaa",
+  "is_error": false,
+  "num_turns": 3,
+  "result": "Done again.",
+  "total_cost_usd": 0.08,
+  "usage": {"input_tokens": 5, "output_tokens": 100, "cache_read_input_tokens": 2000, "cache_creation_input_tokens": 0},
+  "modelUsage": {
+    "main-model-id": {"inputTokens": 35, "outputTokens": 600, "cacheReadInputTokens": 13000, "cacheCreationInputTokens": 1000, "webSearchRequests": 0, "costUSD": 0.07, "contextWindow": 200000, "maxOutputTokens": 64000},
+    "subagent-model-id": {"inputTokens": 40, "outputTokens": 800, "thinkingTokens": 300, "cacheReadInputTokens": 3000, "cacheCreationInputTokens": 500, "webSearchRequests": 0, "costUSD": 0.01, "contextWindow": 200000, "maxOutputTokens": 64000}
+  },
+  "permission_denials": []
+}
