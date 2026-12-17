@@ -1,0 +1,66 @@
+### V5a via V2 path
+$ cat machine/verify-caps.sh | wsl.exe -d atrio-bench -u bench -- bash -s
+this process: /user.slice/user-1000.slice/user@1000.service/app.slice/run-rfbca39405d26482d9adb9a0f1a8111a3.scope
+slice caps: memory.max=17179869184 memory.swap.max=0 cpu.max='1000000 100000' pids.max=4096
+
+== memory: write 17 GiB (cap 16 GiB, no swap) ==
+bash: line 14:  1178 Killed                  /usr/bin/python3 -c 'b = b"x" * (17 << 30); print("allocated", len(b))'
+python exit=137 (137 = killed by SIGKILL); slice memory.events oom_kill: 0 -> 1
+MEMORY CAP: BITES
+
+== CPU: 20 busy loops for 20 s (cap 10 CPUs) ==
+slice CPU used: 10.05 CPUs on average over 20 s; nr_throttled: 0 -> 201
+CPU CAP: BITES
+
+== tasks: fork 5000 sleeping children (cap 4096 tasks in the slice) ==
+children started: 4038, forks refused: 962, slice pids.current at peak: 4096
+slice pids.events max: 0 -> 0
+TASKS CAP: DID NOT BITE
+
+### V5b via V3 path
+$ cat machine/verify-caps.sh | wsl.exe -d atrio-bench -u bench --exec /bin/bash -c 'sleep 3; exec /bin/bash -s'
+this process: /user.slice/user-1000.slice/bench-wsl-6676.scope
+slice caps: memory.max=17179869184 memory.swap.max=0 cpu.max='1000000 100000' pids.max=4096
+
+== memory: write 17 GiB (cap 16 GiB, no swap) ==
+
+(V5b ended here: systemd stopped the whole bench-wsl-<pid>.scope after the OOM kill, see below)
+
+### kernel and systemd log of the two OOM kills (as root)
+2026-12-17T20:45:40+02:00 atrio-bench systemd[1]: wsl-pro.service: Failed with result 'exit-code'.
+2026-12-17T20:46:52+02:00 atrio-bench systemd[1]: wsl-pro.service: Failed with result 'exit-code'.
+2026-12-17T20:54:54+02:00 atrio-bench systemd[1]: wsl-pro.service: Failed with result 'exit-code'.
+2026-12-17T20:56:44+02:00 atrio-bench systemd[1]: wsl-pro.service: Failed with result 'exit-code'.
+2026-12-17T20:57:39+02:00 atrio-bench kernel: Memory cgroup out of memory: Killed process 1597 (python3) total-vm:17841148kB, anon-rss:16665120kB, file-rss:6240kB, shmem-rss:0kB, UID:1000 pgtables:32684kB oom_score_adj:0
+2026-12-17T20:57:39+02:00 atrio-bench systemd[1]: user@1000.service: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:58:01+02:00 atrio-bench systemd[264]: run-rfbca39405d26482d9adb9a0f1a8111a3.scope: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:58:01+02:00 atrio-bench systemd[264]: run-rfbca39405d26482d9adb9a0f1a8111a3.scope: Failed with result 'oom-kill'.
+2026-12-17T20:58:02+02:00 atrio-bench atrio-bench-sweep[256]: moved pid 6676 into user-1000.slice/bench-wsl-6676.scope
+2026-12-17T20:58:02+02:00 atrio-bench systemd[1]: Started bench-wsl-6676.scope.
+2026-12-17T20:58:24+02:00 atrio-bench systemd[1]: bench-wsl-6676.scope: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:58:24+02:00 atrio-bench kernel: Memory cgroup out of memory: Killed process 7142 (python3) total-vm:17841148kB, anon-rss:16665440kB, file-rss:6240kB, shmem-rss:0kB, UID:1000 pgtables:32680kB oom_score_adj:0
+2026-12-17T20:58:25+02:00 atrio-bench systemd[1]: bench-wsl-6676.scope: Failed with result 'oom-kill'.
+2026-12-17T20:58:55+02:00 atrio-bench systemd[264]: app.slice: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:58:55+02:00 atrio-bench systemd[1]: user-1000.slice: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:58:55+02:00 atrio-bench systemd[1]: user.slice: A process of this unit has been killed by the OOM killer.
+2026-12-17T20:59:10+02:00 atrio-bench kernel: Memory cgroup out of memory: Killed process 1597 (python3) total-vm:17841148kB, anon-rss:16665120kB, file-rss:6240kB, shmem-rss:0kB, UID:1000 pgtables:32684kB oom_score_adj:0
+2026-12-17T20:59:10+02:00 atrio-bench kernel: Memory cgroup out of memory: Killed process 7142 (python3) total-vm:17841148kB, anon-rss:16665440kB, file-rss:6240kB, shmem-rss:0kB, UID:1000 pgtables:32680kB oom_score_adj:0
+2026-12-17T20:59:10+02:00 atrio-bench systemd[1]: wsl-pro.service: Failed with result 'exit-code'.
+
+### V5b, CPU and tasks only, via V3 path (memory part removed, it ends the scope)
+$ sed '/== memory/,/MEMORY CAP/d' machine/verify-caps.sh | wsl.exe -d atrio-bench -u bench --exec /bin/bash -c 'sleep 3; exec /bin/bash -s'
+this process: /user.slice/user-1000.slice/bench-wsl-774.scope
+slice caps: memory.max=17179869184 memory.swap.max=0 cpu.max='1000000 100000' pids.max=4096
+
+== CPU: 20 busy loops for 20 s (cap 10 CPUs) ==
+slice CPU used: 10.05 CPUs on average over 20 s; nr_throttled: 0 -> 200
+CPU CAP: BITES
+
+== tasks: fork 5000 sleeping children (cap 4096 tasks in the slice) ==
+children started: 4038, forks refused: 962, slice pids.current at peak: 4096
+slice pids.events max: 0 -> 0; this cgroup's pids.events max: 962
+TASKS CAP: BITES
+
+### rootless Docker after the tests (as bench)
+active
+29.10.2 [name=seccomp,profile=builtin name=rootless name=cgroupns]

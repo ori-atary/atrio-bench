@@ -1,0 +1,38 @@
+stable channel now: 2.1.345
+latest channel now: 2.1.351
+Setting up Claude Code...
+
+Checking installation…
+Installing Claude Code native build 2.1.345…
+Setting up launcher and shell integration…
+✔ Claude Code successfully installed!
+
+  Version: 2.1.345
+
+  Location: ~/.local/bin/claude
+
+
+  Next: Run claude to get started
+
+⚠ Setup notes:
+  ● Native installation exists but ~/.local/bin is not in your PATH. Run:
+
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+
+
+✅ Installation complete!
+
+~/.claude/settings.json:
+{
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}
+2.1.345 (Claude Code)
+lrwxrwxrwx 1 bench bench   48 Dec 17 20:25 /home/bench/.local/bin/claude -> /home/bench/.local/share/claude/versions/2.1.345
+
+/home/bench/.local/share/claude/versions/:
+total 296852
+drwxr-xr-x 2 bench bench      4096 Dec 17 20:25 .
+drwxr-xr-x 3 bench bench      4096 Dec 17 20:25 ..
+-rwxr-xr-x 1 bench bench 303960936 Dec 17 20:25 2.1.345

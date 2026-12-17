@@ -1,0 +1,37 @@
+### V1 (as root): the sweeper is active; bench login shell
+$ wsl.exe -d atrio-bench -u root -- sh -c "systemctl is-active atrio-bench-sweep.service; getent passwd bench | cut -d: -f7"
+active
+/usr/local/bin/bench-shell
+
+### V2 (bench, wsl.exe -u bench -- <command>)
+$ wsl.exe -d atrio-bench -u bench -- cat /proc/self/cgroup
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r4a3e0292d7ed4cca93b0f7d9114d6c34.scope
+
+### V3 (bench, wsl.exe -u bench --exec, no shell)
+$ wsl.exe -d atrio-bench -u bench --exec /bin/sh -c 'cat /proc/self/cgroup; sleep 3; cat /proc/self/cgroup'
+t=0: 0::/init.scope
+t=3s: 0::/user.slice/user-1000.slice/bench-wsl-834.scope
+
+### V4 (default start, no command; commands fed on stdin, no TTY)
+$ printf 'id -un; cat /proc/self/cgroup; exit\n' | wsl.exe -d atrio-bench
+Provisioning the new WSL instance atrio-bench
+This might take a while...
+bench
+0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r599d3f58540140ed8b827b8b99ccc6f5.scope
+
+### sweeper log (as root)
+Started atrio-bench-sweep.service - atrio-bench: move bench's processes started by wsl.exe into bench's capped slice.
+moved pid 834 into user-1000.slice/bench-wsl-834.scope
+moved pid 836 into user-1000.slice/bench-wsl-836.scope
+### after V4: did the first-run setup change anything? (as root)
+$ diff machine/wsl.conf /etc/wsl.conf; id bench; getent passwd | awk -F: "$3>=1000 && $3<65534"
+wsl.conf unchanged
+uid=1000(bench) gid=1000(bench) groups=1000(bench)
+awk: cmd. line:1: >=1000 && <65534
+awk: cmd. line:1: ^ syntax error
+-rw-r--r-- 1 root root  741 20:24:30 /etc/group
+-rw-r--r-- 1 root root 1438 20:54:55 /etc/passwd
+-rw-r--r-- 1 root root  886 20:56:51 /etc/wsl.conf
+$ getent passwd | awk -F: '$3>=1000 && $3<65534'   (as root)
+bench:x:1000:1000::/home/bench:/usr/local/bin/bench-shell
+NOTE: /etc/wsl.conf mtime moved to the V4 start; its content is unchanged (diff above). Ubuntu's /usr/lib/wsl/wsl-setup runs 'touch /etc/wsl.conf' and adds [user] default only when missing.

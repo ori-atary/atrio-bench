@@ -1,0 +1,9 @@
+$ cat machine/07-review-fixes.sh | wsl.exe -d atrio-bench -u root -- bash -s
+== B2.1 bench's login shell: re-enter the capped slice ==
+bench:x:1000:1000::/home/bench:/usr/local/bin/bench-shell
+== B2.2 root sweeper: move bench's processes out of /init.scope ==
+Created symlink /etc/systemd/system/multi-user.target.wants/atrio-bench-sweep.service → /etc/systemd/system/atrio-bench-sweep.service.
+done; now: wsl.exe --terminate atrio-bench
+(exit 0)
+$ wsl.exe --terminate atrio-bench
+The operation completed successfully. 
