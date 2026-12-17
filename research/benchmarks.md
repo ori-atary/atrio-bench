@@ -34,7 +34,7 @@ Partly right, now adjusted:
 - ICAE-Bench's limits (row 112): not in the paper, but the runner sets 7200 s and 200 turns per task.
 - OpenClaude (row 118): its LICENSE does not say "not affiliated"; it says the project "does not have Anthropic's authorization to distribute their proprietary source".
 - RigorBench's task counts (row 121): the v2 full text says 100 tasks and 7 pillars, but the abstract shown for v2 still says 30 and five; v1's text was not opened.
-- RigorBench's ATI (row 124): it scores the share of intermediate states between agent steps that build and keep tests passing, not "after each file change".
+- RigorBench's ATI (row 124): the survey's wording was right, and an earlier version of this list wrongly corrected it. ATI scores the share of intermediate states between agent steps that build and keep tests passing (§IV-A), and the paper's scoring pipeline runs the build and test commands "after each file modification" (§IV-C, v2). The earlier correction followed review B0's row 124, which a later review found wrong (`board/reviews/b2-reports.md`, "Rows 118 and 124 of review B0").
 - The draft design's platform line (row 1): ATRIO's README says the Linux installer and tests "passed once"; the line is gone with the draft (next item).
 - **The design section and the "Suggested role" column** described a draft that was not the design. They now state the accepted design (next section) and each benchmark's role in it.
 
@@ -468,7 +468,7 @@ Its role in the accepted design: none; it is not added. Whether to add it went t
   - Verification Coverage (VC)
   - Recovery Efficiency (RE)
   - Abstention Quality (AQ), on impossible or ambiguous tasks
-  - Atomic Transition Integrity (ATI), the share of "intermediate states" between agent steps that build and keep tests passing (review row 124)
+  - Atomic Transition Integrity (ATI), the share of "intermediate states" between agent steps that build and keep tests passing; the build and test commands run "after each file modification" (§IV-C, v2; see the corrections list)
   - Test Assertion Density (TAD)
   - Exploration Efficiency (EE)
 - Most metrics are deterministic or computed from the agent's trajectory. "Several qualitative metrics (e.g., Decomposition Quality and Commit Hygiene) rely on an LLM judge."
