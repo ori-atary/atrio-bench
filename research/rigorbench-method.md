@@ -90,9 +90,10 @@ The accepted design uses RigorBench for its method only: its repository has no l
   (the arXiv HTML header), not under an open licence, so its definitions are cited, not copied in bulk.
 - **The mock-results script: a caution, with what the committed files show.**
   - `scripts/generate_mock_results.py` writes random trajectories into the results folder, under the same file names
-    as real runs, "If we don't already have results for this". Its probabilities favour the authors' own harness:
-    plan 0.95 and abstention 0.8 for `agentrigor`, against 0.2 and 0.1 for the baseline, and it sets
-    `"total_tokens": random.randint(1000, 5000)`
+    as real runs, "If we don't already have results for this"
+    ([line 87](https://github.com/MeherBhaskar/RigorBench/blob/72f38e6b3240d72ceb6832a9065b86de9815b92b/scripts/generate_mock_results.py#L87)).
+    Its probabilities favour the authors' own harness: plan 0.95 and abstention 0.8 for `agentrigor`, against 0.2
+    and 0.1 for the baseline, and it sets `"total_tokens": random.randint(1000, 5000)`
     ([lines 6–53](https://github.com/MeherBhaskar/RigorBench/blob/72f38e6b3240d72ceb6832a9065b86de9815b92b/scripts/generate_mock_results.py#L6-L53)).
   - The committed per-task result files under `benchmark/results/` (396 files: 99 tasks × 4 harness prefixes) **all
     have `total_tokens: 0` and `duration_seconds: 0`** (counted with `grep` at `72f38e6`). None carries the mock
@@ -105,9 +106,14 @@ The accepted design uses RigorBench for its method only: its repository has no l
     The paper says "a 60-minute wall-clock timeout". The three non-baseline "harnesses" are prompt suffixes
     ([lines 27–29](https://github.com/MeherBhaskar/RigorBench/blob/72f38e6b3240d72ceb6832a9065b86de9815b92b/scripts/orchestrate_real_evals.py#L27-L29);
     B0's runner table).
-  - Each harness works in a sibling folder of the same task (`repo_<harness>`, line 90). In 7 of the 396 result
-    files, the recorded actions name a path in another harness's folder: 2 `agentrigor` files name `repo_baseline`,
-    and 5 `baseline` files name `repo_agentrigor` (counted with `grep`).
+  - Each harness works in a sibling folder of the same task (`repo_<harness>`, line 90). In 31 of the 396 result
+    files, the recorded actions name a path in another harness's folder: `agentrigor` 2, `agentskills` 9,
+    `baseline` 6, `superpowersharness` 14. Counted by review B2 over all four prefixes, with each harness's own
+    folders taken as `repo_agentrigor` and `repo_rigor`, `repo_agentskills`, `repo_baseline`, and
+    `repo_superpowersharness` and `repo_superpowers`; any other `repo_*` folder named in a file counts. For example,
+    `superpowersharness_task_001_date_parser.yaml` records a file under `repo_baseline/`. Within the
+    `agentrigor`/`baseline` pair alone, 2 `agentrigor` files name `repo_baseline` and 5 `baseline` files name
+    `repo_agentrigor` (counted with `grep`).
   - **GUESS:** the repository does not let an outsider tell which published numbers came from which script. Reason:
     the real and mock scripts write the same file names, the token fields are zero, and the timeout differs from the
     paper. This weakens RigorBench as evidence for its own scores, not as a source of metric definitions (B0, "Phase

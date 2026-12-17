@@ -35,7 +35,7 @@ The accepted design uses CompactionBench for its method only: it names no releas
   from SWE-EVO … The main evaluation in Table 3 uses eight release transitions across four repositories, containing
   315 changelog items (Table 6). A release transition is one evaluated task; its items are successive requests
   within that task." (Appendix A) The four repositories in Table 6 are Conan, Dask, DVC and Pydantic.
-- **Order of the requests.** "We split each task's changelog into bullet-level requirements, retaining multi-line
+- **Order of the requests.** "We split each task's changelog into bullet-level requirements, retaining multiline
   descriptions. Requirements with an identifiable pull-request number are ordered by ascending number; remaining
   requirements follow in their original order. … The first request specifies the repository and release goal. Later
   requests introduce new requirements for the agent to implement without regressing existing ones." (Appendix A)

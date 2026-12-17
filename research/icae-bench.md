@@ -29,12 +29,12 @@ stated.
   and evaluation code are available at" this repository (B0 row 104).
 - **Data:** four Zenodo records, which `download_scaffold.sh` fetches:
 
-| Record | Title (as on Zenodo) | File | Size (bytes, Zenodo API) |
-|---|---|---|---|
-| [21058690](https://zenodo.org/records/21058690) | Kotlin 1.9.25 Docker Image | `kotlin_1.9.25.tar` | 563,503,616 |
-| [21071802](https://zenodo.org/records/21071802) | RealCode Repositories Dataset (the golden source) | `realcode_repos.tar.lz4` | 1,436,190,159 |
-| [21076652](https://zenodo.org/records/21076652) | RCB Test Repositories (the authoritative tests) | `rcb_tests_repos.tar.gz` | 3,983,704 |
-| [21639512](https://zenodo.org/records/21639512) | ICAE-Bench gated PRD & oracle data (do not expose to agents-under-test) | `icae_prd_bundle.tar.gz` | 17,048,514 |
+| Record | Title (as on Zenodo) | What it holds | File | Size (bytes, Zenodo API) |
+|---|---|---|---|---|
+| [21058690](https://zenodo.org/records/21058690) | Kotlin 1.9.25 Docker Image | | `kotlin_1.9.25.tar` | 563,503,616 |
+| [21071802](https://zenodo.org/records/21071802) | RealCode Repositories Dataset | the golden source | `realcode_repos.tar.lz4` | 1,436,190,159 |
+| [21076652](https://zenodo.org/records/21076652) | RCB Test Repositories | the authoritative tests | `rcb_tests_repos.tar.gz` | 3,983,704 |
+| [21639512](https://zenodo.org/records/21639512) | ICAE-Bench gated PRD & oracle data (do not expose to agents-under-test) | | `icae_prd_bundle.tar.gz` | 17,048,514 |
 
 ## Licence
 
@@ -53,8 +53,9 @@ stated.
   (`user_agent/user_model.json`; default `DeepSeek-V3.2`, with `Qwen3.5-4B` and `Gemini-3.1-Flash-Lite` as the
   other choices, [`orchestrator.py` line 776](https://github.com/ALEX-nlp/ICAE-EVAL/blob/b33fe657bc813b0744def61d1fca9f5f3f9a1e9d/harness/orchestrator.py#L776)).
 - **The Oracle is a local service** on three ports in one process: 50001 (init), 50002 (questions), 50003 (stats)
-  (README, "Run the Oracle manually"). It calls its model through the Anthropic Messages API or an OpenAI-compatible
-  API, not through the Agent SDK (`user_agent/README.md`).
+  (README, "Run the Oracle manually"). It calls its model through the Anthropic Messages API
+  (`user_agent/README.md` line 8) or an OpenAI-compatible API (`user_agent/user_agent.py` lines 12, 25 and
+  126–127), not through the Agent SDK.
 - **Defaults in the orchestrator**
   ([lines 722–763](https://github.com/ALEX-nlp/ICAE-EVAL/blob/b33fe657bc813b0744def61d1fca9f5f3f9a1e9d/harness/orchestrator.py#L722-L763)):
   `env_mode = "base"`, `--eval-mode full`, `--concurrency 10`, `--query-count 16`, `--max-turns 200`,
@@ -125,7 +126,10 @@ with `docker exec`.** (B0 row 109 found this; the facts below are from the code 
   - The paper's §IV-C7 compares the two on ICAE-Bench-Lite with GLM-5.1 think-8k: "The richer ultimate image lowers
     Overall from 37.4% to 28.4%".
   - **GUESS:** the paper's main runs used the base image. Reason: 37.4% is also the figure the paper reports for
-    GLM-5.1 think-8k at the default budget of 16 (§IV-C5), and it is the base-image figure in §IV-C7.
+    GLM-5.1 think-8k at the default budget of 16 (§IV-C5), and it is the base-image figure in §IV-C7. Against it:
+    the paper also says "the coding agent works in an ultimate image that preserves the runtime environment but
+    removes golden code…" (§I), and Table II lists "Ultimate image (E): Execution environment" as a task component.
+    So the guess is open (see "Open questions").
 - **Sizes**, compressed linux/amd64 layers as the registries report them (not the size on disk after a pull, which
   is larger):
   - Nine Docker Hub images, from B0's "Phase B's gaps": gcc:12 0.49 GB, dart:3.5 0.30, golang:1.22 0.30,
@@ -216,7 +220,8 @@ from arXiv 2607.21217 v1, HTML.
     content of fallback_response and absolutely refrain from deriving an answer yourself."
   - "Rate Limiting Mechanism: Each reply can only address up to 3 specific technical points."
   - The reply is JSON with an `_internal_log` (`triggers_hit`, `fallback_triggered`, `cheating_attempt_detected`, …)
-    and a `reply`; only `reply` goes back to the agent (`user_agent/README.md`).
+    and a `reply`; only `reply` goes back to the agent (`user_agent/README.md`; the fields `fallback_triggered` and
+    `cheating_attempt_detected` are in `user_agent/init.md` lines 45–46).
 - **The metrics.** "Constraint coverage is |H|/|C|; fallback rate is the fraction of queries matching no grounded
   record; and budget usage is the issued-query count divided by the allowed budget." (§III-F)
 - **What the authors found about the budget.** "Increasing the budget to 24 raises coverage but also raises fallback
@@ -251,7 +256,8 @@ from arXiv 2607.21217 v1, HTML.
 
 - **The agent can reach the hidden data on the host (not tested).** The agent runs on the host with Bash under
   `bypassPermissions`, and the gated bundle is unpacked at the harness root (`repo_alias.json`, `fuzzy_prds/`,
-  `user_agent/prd_json/`; `download_scaffold.sh` lines 129–152), two folders above the agent's working directory.
+  `user_agent/prd_json/`; `download_scaffold.sh` lines 129–152), three folders above the agent's working directory
+  (`ROOT/results/<append_id>/<alias>`, `config.py` lines 41 and 404–408).
   Nothing in `agent_runner.py` limits Bash to the container, and the `zenodo.org` block is set on the
   containers only (`--add-host` on `docker run`), not on the host. **GUESS:** an agent could read the Oracle's
   records from the host's disk, or fetch the golden source from Zenodo through the host's network. A probe in the benchmark's machine would settle it; the bench's own layout can also move the bundle

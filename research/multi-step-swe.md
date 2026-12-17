@@ -35,8 +35,12 @@ code and documentation. Every number is the benchmark authors' own, or was count
 - **The task text is in that repository.** Each task folder holds `task.toml`, an `environment/` Dockerfile, and per
   step an `instruction.md`, `tests/`, a `solution/` and a `workdir/`. So the task text, the reference solutions and
   the verifiers are all published under the repository's MIT licence, except bundled upstream material.
-  - Bundled upstream material is marked per task: every task folder sampled has a `LICENSES/` folder and a
-    `THIRD_PARTY_NOTICES.md`. Across `tasks/`, 395 files are named `LICENSE*` or `COPYING*` (counted with `find`).
+  - Bundled upstream material is marked per task: 66 of the 69 task folders have a `LICENSES/` folder and a
+    `THIRD_PARTY_NOTICES.md`; `h264-decoder-profile-chain`, `jvm-classfile-version-chain` and
+    `pdf-library-version-chain` have neither (counted by review B2 over all 69 folders at `346719b`). Across
+    `tasks/`, 322 files and 73 folders, the `LICENSES/` folders among them, have names that start with LICENSE or
+    COPYING in any case (counted by review B2 with `git ls-tree` at `346719b`; an earlier `find` gave 395, files and
+    folders together).
     For example, `lua-vm-version-chain`'s notice names Lua (MIT) and the official Lua test suites.
   - ATRIO's consult `atrio-20261217-2` (part 2) says "data licence not stated". The repository shows that the tasks
     are in the MIT-licensed repository itself, with upstream parts under their own licences.
@@ -79,18 +83,22 @@ code and documentation. Every number is the benchmark authors' own, or was count
     uploaded "after the environment healthcheck and before agent setup".
   - A native settings file for Claude Code: `--ak "config=<file>"` or inline JSON
     (`pre-integrated-agents.mdx`, "Native configuration").
-  - A pre-built image: `--ak skip_install=true` makes Harbor "trust the image to provide the agent and everything it
-    needs to run" (same page, "Pre-installed agents").
+  - A pre-built image: with `--ak skip_install=true`, Harbor "trusts the image to provide the agent and
+    everything it needs to run" (same page, "Pre-installed agents").
   - A custom installed agent (`BaseInstalledAgent`; B0's runner table).
 - **What ATRIO needs in the container:** ATRIO's README asks for "Claude Code 2.1.340 or later, Git, Python 3.13 or
   later" ([README at `f56ef36`](https://github.com/ori-atary/atrio/blob/f56ef36/README.md), "Quick start").
-  - The task images' base images, from the 69 `environment/Dockerfile` files: `debian:bookworm-slim` in 44 of them;
-    the others are Debian-based `rust`, `node` and `golang` images, Ubuntu 20.04, 22.04 and 24.04, and
-    `python:3.7-slim-bullseye` (B0 row 33).
+  - The task images' base images, from the final-stage `FROM` lines of the 69 `environment/Dockerfile` files
+    (counted by review B2): `debian:bookworm-slim` 44, Debian-based `rust` 10, `node` 3 and `golang` 3, Ubuntu
+    (20.04, 22.04 and 24.04) 4, and one each of `python:3.7-slim-bullseye`, `debian:trixie-slim`,
+    `eclipse-temurin:21-jdk`, `gcc:16` and `python:3.11-slim-bookworm`.
   - Two of the 69 Dockerfiles name Python 3.13 or later (a `grep` for `python3.13`–`3.19`, `python:3.13`–`3.19` or
-    `uv python install`).
+    `uv python install`). A third gets one without naming it: `dwarf-debugger-version-chain` is on
+    `debian:trixie-slim` and installs `python3`, which is 3.13.5 in Debian 13
+    ([packages.debian.org](https://packages.debian.org/trixie/python3); found by review B2). So at least 3 task
+    images have a Python 3.13 or later.
   - **GUESS:** most task images need a Python 3.13 added before ATRIO can run. Reason: Debian bookworm's own
-    `python3` package is 3.11.2 ([packages.debian.org](https://packages.debian.org/bookworm/python3), read 2026-12-17), and none of the other base images is a 3.13 image. A build in the benchmark's machine would
+    `python3` package is 3.11.2 ([packages.debian.org](https://packages.debian.org/bookworm/python3), read 2026-12-17), and apart from `debian:trixie-slim` (one task), none of the other base images comes with a 3.13. A build in the benchmark's machine would
     settle it.
 - **Network during the agent phase:** 20 tasks `no-network`, 36 `allowlist`, 13 with no agent network set, which is
   public (B0 row 36). Harbor auto-allowlists the agent's model endpoint when no host is given
