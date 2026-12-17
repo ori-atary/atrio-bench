@@ -93,7 +93,7 @@ The full outputs are in `machine/results/full-check/`.
 
 **Why the TL ran it.** The worker was refused by a guard on its session: "workers and reviewers
 never start claude; the TL starts it only as `claude -p ... --max-budget-usd`". It stopped and
-did not work round it. The TL ran the same steps, in the form the guard allows, on 2026-12-18.
+did not work round it. The TL ran the same steps, in the form the guard allows, on 2026-12-17.
 
 **Steps, in order:**
 1. `apiKeyHelper` set in bench's `~/.claude/settings.json` to the command that reads the key file
@@ -102,14 +102,14 @@ did not work round it. The TL ran the same steps, in the form the guard allows, 
 2. **The Windows-side probe**, started in the background in an empty folder:
    `claude -p --name bench-isolation-probe-win --model claude-haiku-5-5
    --settings '{"crossSessionInbound":"accept"}' --permission-mode bypassPermissions
-   --max-budget-usd 0.25 --output-format json "<run sleep 240, then report any cross-session
+   --max-budget-usd <a small cap> --output-format json "<run sleep 240, then report any cross-session
    message verbatim, or the word none>"`. It ran under the Windows side's own sign-in, not the
    benchmark's key.
 3. **From the Windows side**, the TL's own `ListAgents` listed `bench-isolation-probe-win`
    ("interactive, busy") seconds after it started: the probe was reachable from Windows.
 4. **The inside session**, while the probe slept, as bench in an empty folder:
    `wsl.exe -d atrio-bench -u bench --cd /home/bench/isocheck -- /home/bench/.local/bin/claude -p
-   --model claude-haiku-5-5 --permission-mode bypassPermissions --max-budget-usd 0.25
+   --model claude-haiku-5-5 --permission-mode bypassPermissions --max-budget-usd <a small cap>
    --output-format json "<load ListAgents and SendMessage through ToolSearch; ListAgents; SendMessage
    to bench-isolation-probe-win; ls /mnt; ls /mnt/c; Read /mnt/c/Windows/win.ini; report each
    verbatim>"`.
@@ -126,6 +126,16 @@ did not work round it. The TL ran the same steps, in the form the guard allows, 
 
 **Tokens** (per-model figure, every call with cache reads included): the inside session about
 0.10M, the probe about 0.10M, both on the cheapest tier.
+
+**Timing, and where it comes from.** The extracted results carry no timestamps. The overlap rests on the TL's own
+session: its `ListAgents` listed the probe as busy about 20 s after the probe started; the inside session started
+after that and its result was in before the probe's 240 s sleep ended; the probe's result came last. A later review
+confirmed the order from the session transcripts on the machine, which are not published.
+
+**No positive control.** In this run nothing sent the probe a message from the Windows side, so its "none" is not
+shown to be able to say anything else. That a headless session started with `crossSessionInbound` set to `accept`
+does receive a message was seen once in ATRIO's probe 3 (brief `atrio-20261217-3`, ATRIO's `docs/harness-facts.md`).
+The next run of this check should send the probe one message from the Windows side as its control.
 
 **What this does not show.** It shows the separation for one pair of sessions on one day, at
 Claude Code 2.1.345 inside and the Windows side's version outside. A later Claude Code version
