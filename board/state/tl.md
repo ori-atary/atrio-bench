@@ -4,15 +4,18 @@ Brief `atrio-20261218-5` (the benchmark's preparation, ready at the v2.7 tag), i
 (`board/briefs/atrio-20261218-5.md`). The previous brief, `atrio-20261217-9`, is closed (below). This file is the bench
 TL's board. After a compaction, the TL re-reads the brief and this file before it acts.
 
-## Now (2026-12-18): part 2 open at its grant (P2 and ChainSWE's runbook)
+## Now (2026-12-18): part 2's granted lanes merged; P1 waits for the CEO
 
-- Part 1, the priced plan, is `board/plans/next-brief.md`: drafted by a worker, reviewed by a fresh reviewer (FAIL on
-  two blocking findings and eight minors, all folded by the TL), committed on `main`.
-- Totals (tokens, central / buffered): the next brief 153.9M / 230.9M (122.8M / 184.2M without D-b's build); part 2
-  as asked 40.8M / 61.2M against a 12M / 18M grant; option A 21.7M / 32.6M (recommended), option B 12.2M / 18.3M.
-- Part 1's measured spend: 3.07M (the TL's window, with its boot, 1.42M; the worker 0.94M; the reviewer 0.71M),
-  against 2M central and a 3M ceiling.
-- Open lanes: `issue/p2-configs` (P2) and `issue/p3-chainswe-runbook` (ChainSWE's runbook), each in `.worktrees/<slug>`.
+- Part 1, the priced plan, is `board/plans/next-brief.md` (accepted by the CTO, `cto/2`). Part 1 measured 3.07M
+  against 2M / 3M.
+- Part 2's granted lanes are merged on fresh reviews: P2, the configurations (`configs/`, `1785fea`), and
+  ChainSWE's runbook (`runbooks/chainswe.md`, `ba5e943`). Review records in `board/reviews/p2-configs.md` and
+  `board/reviews/p3-chainswe-runbook.md`.
+- Part 2 so far measured 10.4M against 5.5M central (about 1.9x, past the 1.5x stop line; reported to the CTO):
+  workers 2.7M (P2) and 1.8M (runbook), reviews 1.1M and 1.4M, fixes 0.4M and 0.6M, the TL's window 2.45M.
+- Open for a decision: both loaders require a positive `max_budget_usd` (`configs/README.md`).
+- Waiting: P1, the environment script, on the CEO's word on raising part 2 to 21.7M / 32.6M. No lane, branch or
+  worktree is open.
 
 ## The CTO's decisions in brief `atrio-20261218-5`
 
