@@ -34,6 +34,17 @@ def is_open(v) -> bool:
     return isinstance(v, dict) and set(v) == {"OPEN"} and isinstance(v["OPEN"], str)
 
 
+def open_keys(v, key=None) -> list:
+    """The key of every ``{"OPEN": ...}`` value at any depth; a list's items take the list's key."""
+    if is_open(v):
+        return [key]
+    if isinstance(v, dict):
+        return [k2 for k, x in v.items() for k2 in open_keys(x, k)]
+    if isinstance(v, list):
+        return [k2 for x in v for k2 in open_keys(x, key)]
+    return []
+
+
 def load(path: Path) -> dict:
     d = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(d, dict):
@@ -65,11 +76,13 @@ class ConfigFilesTest(unittest.TestCase):
 
     def test_every_open_field_is_listed_in_the_readme(self):
         text = README.read_text(encoding="utf-8")
+        found = 0
         for p in all_files():
-            for k, v in load(p).items():
-                if is_open(v):
-                    with self.subTest(file=p.name, field=k):
-                        self.assertIn(f"`{k}`", text)
+            for k in open_keys(load(p)):
+                found += 1
+                with self.subTest(file=p.name, field=k):
+                    self.assertIn(f"`{k}`", text)
+        self.assertTrue(found)
 
 
 class ArmFilesTest(unittest.TestCase):

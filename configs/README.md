@@ -59,7 +59,7 @@ method), but fixes no configuration value for it, and its work waits (the plan, 
 | For every arm: one model tier for every seat, sub-agent and arm; the same task text, channel to ask and answers; no tight token cap inside a run; the stop at the first of task accepted, safety stop, wall-clock limit; Linux runs on a Windows 11 host | `fixed_for_every_arm` in `arms/*.json` | consult, parts 1, 3 and 7, and "Forward lines"; decisions 2 and 4 |
 | ChainSWE is the main benchmark; SWE-EVO secondary, scored through an adapter to its scorer | `benchmarks/*.json` | decision 3; the CTO's answers P1 and P3 |
 | ChainSWE: dataset `C-lister/ChainSWE` at revision `dcaa484`; harness `C-lister/SWE-Edit` at `cdf4907…`; scorer `evaluation/chainswe/evaluate.py`; its test timeout 900 s; the four splits | `benchmarks/chainswe.json` | consult, part 2; the adapter's constants |
-| ChainSWE's `mode`: `sequential` (the agent restarts between bugs, the repository is kept) | `benchmarks/chainswe.json`, `chains/*.json` | consult, part 2; the adapter, `MODES` |
+| ChainSWE's `mode`: `sequential` (the agent restarts between bugs, the repository is kept) | `benchmarks/chainswe.json`, `chains/*.json` | the merged adapter's choice (lane D2), the only mode built; consult atrio-20261217-2, part 2, infers the fit |
 | ChainSWE's runner gives 1800 s per bug: a fact about the benchmark, recorded, **not** the bench's wall-clock limit | `benchmarks/chainswe.json` | `driver/README.md`, "ChainSWE" |
 | Each step's prompt is the bug's `problem_statement`, the same for every arm; regressions are run after every step | `benchmarks/chainswe.json` | consult, parts 1 and 4; the adapter |
 | SWE-EVO: paper arXiv 2512.18470, code `SWE-EVO/SWE-EVO`, data `Fsoft-AIC/SWE-EVO` split `test`; one release jump per instance | `benchmarks/swe-evo.json` | consult, part 2; `research/swe-evo.md`; the CTO's answer P3 |
@@ -74,9 +74,9 @@ where the next brief proposes to set it, for the CEO's gate.
 |---|---|---|---|---|
 | The model tier, one for every seat, sub-agent and arm | `model` | Not named; proposed in the plan's lane L9 ("each arm's frozen configuration") | Before the first run; in the gate-2 request | pre-registration draft, "Values still open"; decision 2 |
 | The permission mode | `permission_mode` | Not named; the design fixes only that permissions come from settings, never from a prompt; the plan's L9 | Before the first run; gate 2 | consult, part 3; not in the pre-registration's open list (a gap) |
-| The agent's container user (never root) | `container_user` | Not named; the plan's L4 and L9, once real images are tried | Before the first run | `driver/config.py`; `driver/README.md` |
+| The agent's container user (never root) | `container_user` | Not named; inferred to fall under the plan's L9 ("each arm's frozen configuration") | Before the first run | `driver/config.py`; `driver/README.md` |
 | The wall-clock limit | `step_wall_clock_limit_s` | Not named | Not stated in the sources | pre-registration draft, "Values still open" and "Gaps" |
-| The print-mode spend backstop | `max_budget_usd` | Not named; the design calls it "only a backstop, reported in tokens" and gives no value | Before the first run | consult, part 3, "The stop" |
+| The print-mode spend backstop | `max_budget_usd` | Not named; the design calls it "only a backstop, reported in tokens" and gives no value | Not stated in the sources (both loaders need a value before any run) | consult, part 3, "The stop" |
 | The token safety stop for runs after the smoke run | `token_safety_stop` (null in the smoke run) | Not named in the sources; the plan's L9 lists "the safety-stop values" | After the smoke run, at gate 3 | consult, "Forward lines"; pre-registration draft |
 | Which ChainSWE split is canonical | `split` | Not named; the authors' answer or a later paper version | Before the smoke run's tasks are chosen | `research/chainswe.md`, "Open questions"; consult, "Not answered here" |
 | The task ids, and each chain's id | `continuous_id`, `chain_id` | Not named; the plan's L9 ("the 3 tasks chosen and recorded") | Before the first run | pre-registration draft, "Values still open" |
@@ -87,7 +87,8 @@ where the next brief proposes to set it, for the CEO's gate.
 | SWE-EVO's adapter, and the code commit and data revision it pins | `adapter`, `code_commit`, `dataset_revision` in `benchmarks/swe-evo.json` | A later lane; not in the next brief's plan | Before any SWE-EVO run | the CTO's answer P3; `research/swe-evo.md` |
 | Claude Code's frozen version | none (it is in the task image) | Not named | Before the first run | pre-registration draft, "Values still open" |
 | The scripted CEO's records and their hash | none | A fresh session writes them; the CTO reviews them for leaks | Before the first run | consult, part 5 |
-| The pilot's and main run's sizes, the smallest effect, the cost ceiling, the tasks of the equal-cost reading | none (not run configuration) | The CEO | Gates 3 and 4 | consult, part 6; pre-registration draft |
+| The pilot's and main run's sizes, the cost ceiling, the tasks of the equal-cost reading | none (not run configuration) | The CEO | Gates 3 and 4 | consult, part 6; pre-registration draft |
+| The smallest effect | none (not run configuration) | Not named | After the pilot, before the main run | pre-registration draft; consult atrio-20261217-2, part 1 |
 
 ## What the driver's configuration cannot yet say
 

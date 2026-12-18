@@ -27,7 +27,7 @@
   "harness": "consult atrio-20261217-2, part 2; the merged adapter, HARNESS",
   "harness_commit": "the merged adapter, HARNESS_COMMIT (the commit lane D2 read)",
   "scorer": "the merged adapter, SCORER",
-  "mode": "consult atrio-20261217-2, part 2 (the sequential mode restarts the agent between bugs and keeps the repository); the merged adapter, MODES",
+  "mode": "the merged adapter's choice (lane D2, MODES), the only mode built: it restarts the agent between bugs and keeps the repository; consult atrio-20261217-2, part 2, infers the fit",
   "scorer_test_timeout_s": "the merged adapter, SCORER_TEST_TIMEOUT_S (evaluate.py, the default of --test-timeout)",
   "runner_step_timeout_s": "the benchmark's own runner, as read in driver/README.md, ChainSWE; a fact about the benchmark, not the bench's wall-clock limit, which is open",
   "task": "consult atrio-20261217-2, part 2; driver/README.md, ChainSWE",
