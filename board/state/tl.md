@@ -13,7 +13,6 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
   `board/reviews/p3-chainswe-runbook.md`.
 - Part 2 so far measured 10.4M against 5.5M central (about 1.9x, past the 1.5x stop line; reported to the CTO):
   workers 2.7M (P2) and 1.8M (runbook), reviews 1.1M and 1.4M, fixes 0.4M and 0.6M, the TL's window 2.45M.
-- Open for a decision: both loaders require a positive `max_budget_usd` (`configs/README.md`).
 - Waiting: P1, the environment script, on the CEO's word on raising part 2 to 21.7M / 32.6M. No lane, branch or
   worktree is open.
 
@@ -26,6 +25,9 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
   the next brief, build L8 after the smoke run; (3) the bench TL starts every paid launch itself; (4) one Claude Code
   version pinned at the v2.7 tag, kept to the main run's end, the isolation check run once on it with the positive
   control; (5) ICAE-Bench's licence goes to the CEO before L8 is built, not now.
+- `cto/3`: P2 and ChainSWE's runbook accepted; 10.4M noted as inside part 2's 12M. `max_budget_usd` stays open: the
+  loaders refusing it unset is the guard, and each run's cap is set in the brief that grants that run. If the CEO
+  opens P1, it starts in a fresh window (this window runs no gauge, so no in-place hand-over).
 
 ## Brief `atrio-20261217-9` (closed)
 
