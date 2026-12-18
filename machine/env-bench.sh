@@ -44,16 +44,17 @@ dirmode "$DATA" data-dir
 
 # --- A file at a pinned hash: fetch only if absent or wrong; the hash is the only judge ---
 fetch() { # $1 = check, $2 = dest, $3 = url, $4 = bytes, $5 = sha256
-  local got
+  local got was
   if [ -f "$2" ] && got=$(sha256sum "$2" | cut -d' ' -f1) && [ "$got" = "$5" ]; then
     r "$1" PASS kept "sha256 $5 = host's published hash; $(stat -c %s "$2") B"; return
   fi
-  if ! apply; then r "$1" FAIL would-change "absent or wrong hash; would fetch"; return; fi
+  if [ -f "$2" ]; then was="wrong hash (was ${got:0:12}), re-fetched"; else was="absent, fetched"; fi
+  if ! apply; then r "$1" FAIL would-change "${was%%,*}; would fetch"; return; fi
   mkdir -p "$(dirname "$2")"
   if ! curl -fsSL --retry 3 -o "$2.part" "$3" >>"$LOG" 2>&1; then rm -f "$2.part"; r "$1" FAIL - "download failed"; return; fi
   got=$(sha256sum "$2.part" | cut -d' ' -f1)
   if [ "$got" = "$5" ] && [ "$(stat -c %s "$2.part")" = "$4" ]; then
-    mv "$2.part" "$2"; r "$1" PASS changed "fetched; sha256 $5 = host's published hash; $4 B"
+    mv "$2.part" "$2"; r "$1" PASS changed "$was; sha256 $5 = host's published hash; $4 B"
   else rm -f "$2.part"; r "$1" FAIL - "fetched sha256 $got, expected $5 (discarded)"; fi
 }
 
@@ -144,3 +145,6 @@ for d in "$DATA" "$HOME/src" "$LOGS" "$SCRATCH"; do
 done
 [ "$n_files" = 0 ] && r key-files PASS - "files holding the key prefix under data, src, env-logs, scratch: $n_files" \
   || r key-files FAIL - "files holding the key prefix under data, src, env-logs, scratch: $n_files"
+
+# Last: the completion row. env.sh reports a FAIL if it is missing (the part stopped early).
+r bench-complete PASS - "the part ran to its end"

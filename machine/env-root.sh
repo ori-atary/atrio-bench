@@ -49,3 +49,6 @@ for p in $APT_PINS_DOCKER $APT_PINS_UBUNTU; do
        else r "apt-hold:$pkg" FAIL - "apt-mark hold failed"; fi ;;
   esac
 done
+
+# Last: the completion row. env.sh reports a FAIL if it is missing (the part stopped early).
+r root-complete PASS - "the part ran to its end"

@@ -22,8 +22,8 @@ This is work in progress. **Nothing in this repository is a result yet.**
 The board's own records are committed to `main` directly. Every other change is built on its own branch and is
 merged into `main` only after a fresh reviewer has passed it. This is the repository's own working rule, not a
 setting GitHub enforces; each reviewer's verdict is recorded under `board/reviews/`. The survey above was committed
-before this rule applied, which is why it was reviewed afterwards (`board/reviews/b0-duet-survey.md`). Errors will be corrected in commits that say what
-was wrong.
+before this rule applied, which is why it was reviewed afterwards (`board/reviews/b0-duet-survey.md`). Errors will be
+corrected in commits that say what was wrong.
 
 ## Licence
 

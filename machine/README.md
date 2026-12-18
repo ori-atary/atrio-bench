@@ -54,7 +54,8 @@ cat machine/verify-caps.sh        | wsl.exe -d $D -u bench -- bash -s
 
 # 5b. The environment the runs use: pinned packages installed or checked and held, the
 #     scorer's venv, each benchmark's data fetched and checked against its published hash,
-#     the isolation check (step 3) again. Re-runnable; --check changes nothing.
+#     the isolation check (step 3) again. Re-runnable; --check changes nothing except a
+#     transient whoami.exe in /tmp, staged and removed.
 #     Result: machine/results/env-<UTC timestamp>.tsv. See "The environment script" below.
 bash machine/env.sh
 
@@ -86,7 +87,9 @@ the machine in these ways, and in no other:
 - **Root:** installs `python3.12-venv` at its pinned version, only if absent and only if the archive
   still offers that version. On the recorded machine this also moved `python3.12` and its libraries
   from 3.12.3-1ubuntu0.16 to 3.12.3-1ubuntu0.19, and upgraded `libexpat1`, `python3-setuptools` and
-  `python3-pkg-resources` as dependencies (seen: `apt-get -s install`).
+  `python3-pkg-resources` as dependencies (seen: `apt-get -s install`). Files in `results/` written
+  before this lane record the earlier 3.12.3-1ubuntu0.16; they are records of that time, not of the
+  current machine.
 - **Root: every pinned package is held** (`apt-mark hold`): the Docker packages and the Ubuntu ones
   in `env.pins` (git, curl, python3, python3.12 and its libraries, python3.12-venv, and the pip and
   setuptools wheels a venv is built from). unattended-upgrades stays on, so security updates still reach
@@ -120,7 +123,7 @@ marked EXPECTED, and the exit code leaves it out.
 | `verify-caps.sh` | as bench: checks that the memory, CPU and task caps bite on the calling process |
 | `08-clear-host-from-logs.sh` | (not yet run; only after the lane is accepted) clears the Windows host's name from root-only logs |
 | `05-cc-cli.sh` | Claude Code by the native installer at a pinned version; `DISABLE_AUTOUPDATER=1`; `--version` only |
-| `env.sh` | the environment script (run on the host): runs the parts below and the isolation check; writes `results/env-<UTC>.tsv`; `--check` changes nothing |
+| `env.sh` | the environment script (run on the host): runs the parts below and the isolation check; writes `results/env-<UTC>.tsv`; `--check` changes nothing except a transient whoami.exe in /tmp, staged and removed |
 | `env-root.sh` | its root part: installs `python3.12-venv` (pinned), checks every pinned package's version, `apt-mark hold` on each |
 | `env-bench.sh` | its bench part: versions, the scorer's venv, the data and their hashes, the scorer's repository, caps readout, key counts |
 | `env.pins` | every pin `env.sh` uses, each with its source |

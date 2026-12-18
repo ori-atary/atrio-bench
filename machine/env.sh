@@ -5,7 +5,8 @@
 #
 # Run on the Windows host, from the repository root, in Git Bash:
 #   bash machine/env.sh            # set up, then check
-#   bash machine/env.sh --check    # change nothing; say what would change
+#   bash machine/env.sh --check    # say what would change; changes nothing except a transient
+#                                  # whoami.exe in /tmp, staged and removed
 #
 # Parts (each streamed by stdin, since no Windows drive is mounted inside):
 #   machine/env-root.sh   as root: the one install (python3.12-venv), version checks, apt-mark holds
@@ -30,7 +31,9 @@ cd "$(dirname "$0")/.." || exit 2
 
 
 ISO_EXPECTED_FAILS=$(sed -n "s/^ISO_EXPECTED_FAILS='\(.*\)'.*/\1/p" machine/env.pins)
-WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
+STAGED=0
+unstage() { [ "$STAGED" = 1 ] && echo 'rm -f /tmp/winexe/whoami.exe; rmdir /tmp/winexe 2>/dev/null; true' | wsl.exe -d "$D" -u root -- bash -s; STAGED=0; }
+WORK=$(mktemp -d); trap 'unstage; rm -rf "$WORK"' EXIT
 OUT="$WORK/result.tsv"
 wslrun() { wsl.exe -d "$D" -u "$1" -- bash -s 2>&1 | tr -d '\0\r'; }
 add() { printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" >> "$OUT"; }
@@ -40,13 +43,16 @@ collect() { grep $'^R\t' | cut -f2- >> "$OUT"; }
 { echo "MODE=$MODE"; cat machine/env.pins machine/env-root.sh; } | wslrun root | collect
 LOCK_B64=$(grep -v '^#' machine/env-requirements.lock | base64 -w0)
 { echo "MODE=$MODE"; echo "LOCK_B64='$LOCK_B64'"; cat machine/env.pins machine/env-bench.sh; } | wslrun bench | collect
+# A part that stops early prints no completion row: that is a FAIL, so the exit code is not 0.
+for part in root bench; do
+  grep -q "^$part-complete"$'\tPASS' "$OUT" || add "$part-complete" FAIL - "env-$part.sh stopped before its last check (no completion row)"
+done
 
 # 2. The isolation check's OS half (machine/README.md step 3). Probe P3 needs whoami.exe in the
 #    distribution's /tmp/winexe: if absent, it is staged for the check and removed after it (in
 #    both modes), so nothing is left behind; /tmp does not survive a restart of the distribution
 #    anyway. The check's own scratch files are removed by it. Only its SUMMARY lines are kept
 #    (I1 prints addresses).
-STAGED=0
 if echo 'test -x /tmp/winexe/whoami.exe' | wsl.exe -d "$D" -u root -- bash -s; then
   add stage-winexe PASS kept "whoami.exe already staged for P3 (left in place)"
 elif bash machine/stage-winexe.sh >/dev/null 2>&1; then
@@ -66,7 +72,7 @@ for u in bench root; do
   else add "isolation-$u" FAIL - "isolation-check.sh FAIL count $n, recorded residual risks $exp"; fi
 done
 
-[ "$STAGED" = 1 ] && echo 'rm -f /tmp/winexe/whoami.exe; rmdir /tmp/winexe 2>/dev/null; true' | wsl.exe -d "$D" -u root -- bash -s
+unstage
 
 # 3. What waits, by name.
 add atrio-on-linux WAITS - "ATRIO installed and checked on Linux (the ATRIO arm's tooling): ATRIO item 48"
@@ -87,7 +93,7 @@ done
 leak() { grep -rl "$@" "$WORK" --include=result.tsv 2>/dev/null | wc -l; }
 c_key=$(leak -e 'sk-ant-')
 c_users=$(leak -iF -e '/c/Users/' -e "\\Users\\" -e '/mnt/c')
-c_drive=$(leak -E -e '[A-Za-z]:[\\/]')
+c_drive=$(leak -E -e '(^|[^[:alnum:]])[A-Za-z]:[\\/]')
 c_host=0; [ -n "${COMPUTERNAME:-}" ] && c_host=$(leak -iF -e "$COMPUTERNAME")
 h=$(hostname 2>/dev/null || true); [ -n "$h" ] && c_host=$((c_host + $(leak -iF -e "$h")))
 c_acct=0; [ -n "${USERNAME:-}" ] && c_acct=$(leak -iwF -e "$USERNAME")
@@ -99,7 +105,7 @@ add leak-counts "$([ $leaks = 0 ] && echo PASS || echo FAIL)" - \
 cnt() { cut -f2 "$OUT" | grep -cx "$1"; }
 expected=$(grep -c $'\tFAIL\t-\tEXPECTED ' "$OUT"); fails=$(($(cnt FAIL) - expected)); changes=$(cut -f3 "$OUT" | grep -cx changed)
 {
-  echo "# machine/env.sh$([ $MODE = check ] && echo ' --check'), $(date -u +%Y-%m-%dT%H:%M:%SZ), repo commit $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- machine || echo ' (machine/ modified)')"
+  echo "# machine/env.sh$([ $MODE = check ] && echo ' --check'), $(date -u +%Y-%m-%dT%H:%M:%SZ), repo commit $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- machine)" ] || echo ' (machine/ modified)')"
   printf 'check\tstatus\tchange\tevidence\n'
   cat "$OUT"
   echo "PASS $(cnt PASS), FAIL $(cnt FAIL) (of which EXPECTED, recorded residual risks: $expected), WAITS $(cnt WAITS), SKIP $(cnt SKIP); changed $changes"
