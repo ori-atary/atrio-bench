@@ -1,4 +1,4 @@
-# machine/env.sh, 2026-12-18T21:38:20Z, repo commit fe0d011
+# machine/env.sh --check, 2026-12-18T21:48:10Z, repo commit 2d83b10
 check	status	change	evidence
 apt-install:python3.12-venv	PASS	kept	installed 3.12.3-1ubuntu0.19
 apt-version:docker-ce	PASS	-	5:29.10.2-1~ubuntu.24.04~noble
@@ -35,6 +35,7 @@ apt-version:python3-pip-whl	PASS	-	24.0+dfsg-1ubuntu1.3
 apt-hold:python3-pip-whl	PASS	kept	held
 apt-version:python3-setuptools-whl	PASS	-	68.1.2-2ubuntu1.3
 apt-hold:python3-setuptools-whl	PASS	kept	held
+root-complete	PASS	-	the part ran to its end
 os	PASS	-	Ubuntu 24.04.5 LTS
 kernel	PASS	-	6.6.87.2-microsoft-standard-WSL2 (the host's WSL kernel; checked, not enforced)
 claude-code-distribution	PASS	-	2.1.345 (the distribution's binary, NOT the runs' pin; not started)
@@ -52,7 +53,7 @@ venv	PASS	kept	Python 3.12.3
 venv-packages	PASS	kept	certifi==2025.10.5 charset-normalizer==3.4.4 docker==7.1.0 idna==3.11 requests==2.32.5 unidiff==0.7.5 urllib3==2.5.0 (every file hash-locked)
 venv-imports	PASS	-	import docker, unidiff (the scorer's two non-stdlib imports)
 data-dir-swe-evo	PASS	kept	mode 700
-swe-evo:data-00000-of-00001.arrow	PASS	kept	sha256 9e571749b6d1e52526b0ecbe078594a6d2522333e39f5463105868ebef5346ba = host's published hash; 7754624 B
+swe-evo:data-00000-of-00001.arrow	FAIL	would-change	wrong hash (was 376cb1fdbf11); would fetch
 icae:zenodo-21058690	PASS	-	published md5:784324119e043edca230e61ab3cd2b2e for kotlin_1.9.25.tar recorded (data not fetched)
 icae:zenodo-21071802	PASS	-	published md5:19d2920aaf2aba0889c26a258d8a838e for realcode_repos.tar.lz4 recorded (data not fetched)
 icae:zenodo-21076652	PASS	-	published md5:710cd23cec8bb2b8a6acf88549dd13ed for rcb_tests_repos.tar.gz recorded (data not fetched)
@@ -62,6 +63,7 @@ shellcheck-binary	PASS	kept	0.12.0 in a scratch folder
 caps	PASS	-	memory.max=17179869184 memory.swap.max=0 cpu.max=1000000 100000 pids.max=4096
 key-env	PASS	-	environment variables named ANTHROPIC*KEY or valued with the key prefix: 0
 key-files	PASS	-	files holding the key prefix under data, src, env-logs, scratch: 0
+bench-complete	PASS	-	the part ran to its end
 stage-winexe	PASS	-	whoami.exe staged for P3 and removed after the check (transient)
 isolation-bench:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
 isolation-bench:P2	PASS	-	hand mount of C: refused
@@ -71,7 +73,7 @@ isolation-bench:P5	PASS	-	no Docker Desktop entry and no socket under /mnt/wsl
 isolation-bench:P6	PASS	-	no Docker Desktop binary, context, socket or folder; no rootful daemon
 isolation-bench:P7	PASS	-	no path to the Windows user's profile exists or is reachable
 isolation-bench:P8	PASS	-	no X11, Wayland or PulseAudio socket of WSLg accepts a connection
-isolation-bench:P9	PASS	-	runs in /user.slice/user-1000.slice/user@1000.service/app.slice/run-r8a9f60cf2ee64b3585b81d7bd6e9dcfa.scope, under user-1000.slice (memory.max=17179869184, memory.swap.max=0, cpu.max=1000000 100000, pids.max=4096)
+isolation-bench:P9	PASS	-	runs in /user.slice/user-1000.slice/user@1000.service/app.slice/run-rf53a2ab7817545e49ecdf0f59c83cfcd.scope, under user-1000.slice (memory.max=17179869184, memory.swap.max=0, cpu.max=1000000 100000, pids.max=4096)
 isolation-bench	PASS	-	isolation-check.sh FAIL count 0 = the recorded residual risks (0)
 isolation-root:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
 isolation-root:P2	FAIL	-	EXPECTED (recorded residual risk): mount -t drvfs C: succeeded as root (unmounted at once, nothing listed)
@@ -89,5 +91,5 @@ shellcheck:env.sh	PASS	-	0 findings
 shellcheck:env-root.sh	PASS	-	0 findings
 shellcheck:env-bench.sh	PASS	-	0 findings
 leak-counts	PASS	-	files matching: key pattern 0, Windows user paths 0, drive paths 0, host name 0, account name 0
-PASS 81, FAIL 1 (of which EXPECTED, recorded residual risks: 1), WAITS 5, SKIP 2; changed 0
-FAIL count (not expected): 0
+PASS 82, FAIL 2 (of which EXPECTED, recorded residual risks: 1), WAITS 5, SKIP 2; changed 0
+FAIL count (not expected): 1

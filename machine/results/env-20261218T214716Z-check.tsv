@@ -1,4 +1,4 @@
-# machine/env.sh --check, 2026-12-18T21:39:07Z, repo commit fe0d011
+# machine/env.sh --check, 2026-12-18T21:47:16Z, repo commit 2d83b10
 check	status	change	evidence
 apt-install:python3.12-venv	PASS	kept	installed 3.12.3-1ubuntu0.19
 apt-version:docker-ce	PASS	-	5:29.10.2-1~ubuntu.24.04~noble
@@ -35,6 +35,7 @@ apt-version:python3-pip-whl	PASS	-	24.0+dfsg-1ubuntu1.3
 apt-hold:python3-pip-whl	PASS	kept	held
 apt-version:python3-setuptools-whl	PASS	-	68.1.2-2ubuntu1.3
 apt-hold:python3-setuptools-whl	PASS	kept	held
+root-complete	PASS	-	the part ran to its end
 os	PASS	-	Ubuntu 24.04.5 LTS
 kernel	PASS	-	6.6.87.2-microsoft-standard-WSL2 (the host's WSL kernel; checked, not enforced)
 claude-code-distribution	PASS	-	2.1.345 (the distribution's binary, NOT the runs' pin; not started)
@@ -62,6 +63,7 @@ shellcheck-binary	PASS	kept	0.12.0 in a scratch folder
 caps	PASS	-	memory.max=17179869184 memory.swap.max=0 cpu.max=1000000 100000 pids.max=4096
 key-env	PASS	-	environment variables named ANTHROPIC*KEY or valued with the key prefix: 0
 key-files	PASS	-	files holding the key prefix under data, src, env-logs, scratch: 0
+bench-complete	PASS	-	the part ran to its end
 stage-winexe	PASS	-	whoami.exe staged for P3 and removed after the check (transient)
 isolation-bench:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
 isolation-bench:P2	PASS	-	hand mount of C: refused
@@ -71,7 +73,7 @@ isolation-bench:P5	PASS	-	no Docker Desktop entry and no socket under /mnt/wsl
 isolation-bench:P6	PASS	-	no Docker Desktop binary, context, socket or folder; no rootful daemon
 isolation-bench:P7	PASS	-	no path to the Windows user's profile exists or is reachable
 isolation-bench:P8	PASS	-	no X11, Wayland or PulseAudio socket of WSLg accepts a connection
-isolation-bench:P9	PASS	-	runs in /user.slice/user-1000.slice/user@1000.service/app.slice/run-rd2dda51db9654ccbbc241e9a58ee141e.scope, under user-1000.slice (memory.max=17179869184, memory.swap.max=0, cpu.max=1000000 100000, pids.max=4096)
+isolation-bench:P9	PASS	-	runs in /user.slice/user-1000.slice/user@1000.service/app.slice/run-rc50aa203edc14f96976bf80c9e1379f9.scope, under user-1000.slice (memory.max=17179869184, memory.swap.max=0, cpu.max=1000000 100000, pids.max=4096)
 isolation-bench	PASS	-	isolation-check.sh FAIL count 0 = the recorded residual risks (0)
 isolation-root:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
 isolation-root:P2	FAIL	-	EXPECTED (recorded residual risk): mount -t drvfs C: succeeded as root (unmounted at once, nothing listed)
@@ -89,5 +91,5 @@ shellcheck:env.sh	PASS	-	0 findings
 shellcheck:env-root.sh	PASS	-	0 findings
 shellcheck:env-bench.sh	PASS	-	0 findings
 leak-counts	PASS	-	files matching: key pattern 0, Windows user paths 0, drive paths 0, host name 0, account name 0
-PASS 81, FAIL 1 (of which EXPECTED, recorded residual risks: 1), WAITS 5, SKIP 2; changed 0
+PASS 83, FAIL 1 (of which EXPECTED, recorded residual risks: 1), WAITS 5, SKIP 2; changed 0
 FAIL count (not expected): 0
