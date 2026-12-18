@@ -14,7 +14,7 @@ set -uo pipefail
 [ "$(id -u)" = 0 ] || { printf 'R\troot-part\tFAIL\t-\tnot root\n'; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 r() { printf 'R\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4"; }
-installed() { dpkg-query -W -f='${db:Status-Abbrev}${Version}' "$1" 2>/dev/null | sed -n 's/^ii *//p'; }
+installed() { dpkg-query -W -f='${db:Status-Abbrev}${Version}' "$1" 2>/dev/null | sed -n 's/^[ih]i *//p'; }
 pin_of() { # $1 = package -> its pinned version
   local p; for p in $APT_PINS_DOCKER $APT_PINS_UBUNTU; do [ "${p%%=*}" = "$1" ] && { echo "${p#*=}"; return; }; done
 }

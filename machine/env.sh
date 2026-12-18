@@ -41,15 +41,16 @@ collect() { grep $'^R\t' | cut -f2- >> "$OUT"; }
 LOCK_B64=$(grep -v '^#' machine/env-requirements.lock | base64 -w0)
 { echo "MODE=$MODE"; echo "LOCK_B64='$LOCK_B64'"; cat machine/env.pins machine/env-bench.sh; } | wslrun bench | collect
 
-# 2. The isolation check's OS half (machine/README.md step 3). whoami.exe is staged into the
-#    distribution's /tmp only if absent (tmpfs, gone at the next start). The check's own scratch
-#    files are removed by it. Only its SUMMARY lines are kept (I1 prints addresses).
+# 2. The isolation check's OS half (machine/README.md step 3). Probe P3 needs whoami.exe in the
+#    distribution's /tmp/winexe: if absent, it is staged for the check and removed after it (in
+#    both modes), so nothing is left behind; /tmp does not survive a restart of the distribution
+#    anyway. The check's own scratch files are removed by it. Only its SUMMARY lines are kept
+#    (I1 prints addresses).
+STAGED=0
 if echo 'test -x /tmp/winexe/whoami.exe' | wsl.exe -d "$D" -u root -- bash -s; then
-  add stage-winexe PASS kept "whoami.exe already staged for P3"
-elif [ "$MODE" = check ]; then
-  add stage-winexe SKIP - "not staged; --check does not stage it, so P3 below may FAIL for that reason only"
+  add stage-winexe PASS kept "whoami.exe already staged for P3 (left in place)"
 elif bash machine/stage-winexe.sh >/dev/null 2>&1; then
-  add stage-winexe PASS changed "whoami.exe staged into the distribution's /tmp for P3"
+  STAGED=1; add stage-winexe PASS - "whoami.exe staged for P3 and removed after the check (transient)"
 else add stage-winexe FAIL - "stage-winexe.sh failed"; fi
 for u in bench root; do
   wslrun "$u" < machine/isolation-check.sh > "$WORK/iso-$u.txt"
@@ -64,6 +65,8 @@ for u in bench root; do
     add "isolation-$u" PASS - "isolation-check.sh FAIL count $n = the recorded residual risks ($exp)"
   else add "isolation-$u" FAIL - "isolation-check.sh FAIL count $n, recorded residual risks $exp"; fi
 done
+
+[ "$STAGED" = 1 ] && echo 'rm -f /tmp/winexe/whoami.exe; rmdir /tmp/winexe 2>/dev/null; true' | wsl.exe -d "$D" -u root -- bash -s
 
 # 3. What waits, by name.
 add atrio-on-linux WAITS - "ATRIO installed and checked on Linux (the ATRIO arm's tooling): ATRIO item 48"

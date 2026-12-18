@@ -97,7 +97,7 @@ the machine in these ways, and in no other:
   Hugging Face hub's published LFS hash; the scorer's repository at its commit in `~/src/SWE-Edit`; the
   scorer's venv in `~/venvs/scorer`, installed with `pip --require-hashes` from `env-requirements.lock`;
   the pinned shellcheck binary (for the test only, checksum-verified) in `~/scratch/`; logs in `~/env-logs/`.
-- **/tmp:** `whoami.exe` staged for probe P3 if absent (gone at the next start).
+- **/tmp:** `whoami.exe` staged for probe P3 if absent, and removed after the check (nothing left behind).
 
 ICAE-Bench's data is not fetched (its licence goes to the CEO, and its gated bundle needs lane L7's
 layout); only each Zenodo record's published md5 is recorded and re-read. Root's P2 FAIL in the isolation
