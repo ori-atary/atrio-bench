@@ -4,7 +4,7 @@ Brief `atrio-20261218-5` (the benchmark's preparation, ready at the v2.7 tag), i
 (`board/briefs/atrio-20261218-5.md`). The previous brief, `atrio-20261217-9`, is closed (below). This file is the bench
 TL's board. After a compaction, the TL re-reads the brief and this file before it acts.
 
-## Now (2026-12-18, late): P1 merged; part 2's granted lanes all done
+## Now (2026-12-18, late): brief atrio-20261218-5 accepted and closed; no brief
 
 - Part 1, the priced plan, is `board/plans/next-brief.md` (accepted by the CTO, `cto/2`). Part 1 measured 3.07M
   against 2M / 3M.
@@ -15,7 +15,11 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
   workers 2.7M (P2) and 1.8M (runbook), reviews 1.1M and 1.4M, fixes 0.4M and 0.6M, the TL's window 2.45M.
 - P1, the environment script, is merged (`3179faf`) on two fresh reviews: `board/lanes/p1-env-script.md` (evidence,
   spend), `board/reviews/p1-env-script.md`. 13.1M against 10.9M central (1.2x). Part 2 measured 23.5M against 21.7M
-  central and 32.6M ceiling. No lane, branch or worktree is open. Next: only on a new CTO message.
+  central and 32.6M ceiling. No lane, branch or worktree is open.
+- `cto/5`: the brief is accepted (the plan, the configurations, ChainSWE's runbook, the environment script; 26.6M in
+  all, the CTO's figure). Carried to the next benchmark brief: the other runbooks, D3's user agent, the third arm's
+  `CLAUDE.md`, the interface, ICAE-Bench's data and licence. **Next:** nothing; the TL stays idle until the next
+  benchmark brief, which follows the v2.7 tag and the CEO's grant.
 
 ## The CTO's decisions in brief `atrio-20261218-5`
 
