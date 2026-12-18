@@ -23,3 +23,15 @@ Minors, to fold:
 6. The python3.12 move (0ubuntu0.16 to 0ubuntu0.19, and three unheld dependencies) is disclosed; one sentence on the
    older results that recorded 0.16.
 7. (Nit) README.md line 25 longer than the file's wrap.
+
+## Round 2, the fix round's delta (`f43a630..beff57a`)
+
+A fresh reviewer, by reading the delta and grepping the new result files. **Verdict: PASS-WITH-MINORS.** All seven
+minors folded correctly, no new bug; the new result files hold no host name, account name, Windows path or key-like
+string (by count, with a positive control). Two minors, folded by the TL:
+1. The dirty test left out all of `machine/results/`, hiding edits to committed results: now only new, untracked result
+   files are left out (`2e61355`; its form then made shellcheck-clean in `db45430` and `b5c6e85`, SC2143 and SC2337).
+2. The negative test was the last recorded run: a `--check` after the restore is committed (`c0ed159`), showing the
+   SWE-EVO file "kept" at its host-published hash, 83 PASS, the expected FAIL only, exit 0.
+
+Merged to `main` at `3179faf`.

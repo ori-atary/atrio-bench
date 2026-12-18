@@ -148,3 +148,25 @@ The paragraph at L23-24 ("which is why it is being reviewed now") is updated to 
 - 2026-12-18: plan reviewed, FAIL on one blocking finding (Ubuntu pins not held), eight minors:
   `board/reviews/p1-env-script-plan.md`. The TL's disposition there; the build carries every finding. ICAE-Bench's
   data is not fetched in P1, accepted by the TL on the record (see the review's finding 6).
+- 2026-12-18: built on `issue/p1-env-script` (`machine/env.sh`, `env-root.sh`, `env-bench.sh`, `env.pins`,
+  `env-requirements.lock`); reviewed (PASS-WITH-MINORS), minors folded, delta reviewed (PASS-WITH-MINORS), its two
+  minors folded by the TL; merged at `3179faf`. Reviews: `board/reviews/p1-env-script.md`.
+
+## Evidence (the clean run)
+
+From `machine/results/` at the merge:
+- `env-20261218T214521Z.tsv`, the apply run: PASS 83, FAIL 1 (expected), WAITS 5, SKIP 2, 0 changes, exit 0.
+- `env-20261218T215211Z-check.tsv`, `--check` at `b5c6e85`: the same counts, exit 0.
+- `env-20261218T214811Z-check-negative.tsv`: one byte appended to SWE-EVO's file gave FAIL "wrong hash", exit 1; the
+  file was restored to its pin, shown "kept" by the check run after it.
+- The one FAIL, marked EXPECTED: root can mount `C:` by hand (`isolation-root:P2`), the residual risk recorded in
+  `board/lanes/a2-isolation-full.md`. Every leak count 0.
+- WAITS: Claude Code inside the task image (L4); the task images (L4); ICAE-Bench's data (the CEO's licence word, L7);
+  ATRIO on Linux (item 48); the isolation check's Claude Code half (a paid session). SKIP: root's P9; ChainSWE's
+  canonical split (open in `configs/`).
+- Changes in the distribution: `python3.12-venv` installed by root, which moved python3.12 from 0ubuntu0.16 to
+  0ubuntu0.19 and three unheld dependencies; 18 packages held; as bench: the data, SWE-Edit at `cdf4907`, the scorer's
+  venv, a checksum-verified shellcheck in a scratch folder.
+
+**Spend:** 13.1M measured (the TL's window 3.6M, plan 1.7M, plan review 0.5M, build 4.7M, review 0.7M, fixes 1.5M,
+delta review 0.5M) against 10.9M central and the 16.4M stop: 1.2x.
