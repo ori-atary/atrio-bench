@@ -4,7 +4,7 @@ Brief `atrio-20261218-5` (the benchmark's preparation, ready at the v2.7 tag), i
 (`board/briefs/atrio-20261218-5.md`). The previous brief, `atrio-20261217-9`, is closed (below). This file is the bench
 TL's board. After a compaction, the TL re-reads the brief and this file before it acts.
 
-## Now (2026-12-18): part 1 done, part 2 waits for the CTO's word
+## Now (2026-12-18): part 2 open at its grant (P2 and ChainSWE's runbook)
 
 - Part 1, the priced plan, is `board/plans/next-brief.md`: drafted by a worker, reviewed by a fresh reviewer (FAIL on
   two blocking findings and eight minors, all folded by the TL), committed on `main`.
@@ -12,11 +12,17 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
   as asked 40.8M / 61.2M against a 12M / 18M grant; option A 21.7M / 32.6M (recommended), option B 12.2M / 18.3M.
 - Part 1's measured spend: 3.07M (the TL's window, with its boot, 1.42M; the worker 0.94M; the reviewer 0.71M),
   against 2M central and a 3M ceiling.
-- No lane, branch or worktree is open. Part 2 opens only on the CTO's word (`atrio-20261218-5/cto/1`).
+- Open lanes: `issue/p2-configs` (P2) and `issue/p3-chainswe-runbook` (ChainSWE's runbook), each in `.worktrees/<slug>`.
 
 ## The CTO's decisions in brief `atrio-20261218-5`
 
 - `cto/1`: the brief; part 1 at 2M / 3M; part 2 up to 12M / 18M on the CTO's word; no paid run; no change to ATRIO.
+- `cto/2`: part 1 accepted (3.07M; the ceiling passed by 0.07M, noted). Part 2 opens at its grant on what options A
+  and B share: P2, the configurations, and ChainSWE's runbook, 5.5M central with the TL's share. P1, the environment
+  script, waits for the CEO's word on raising part 2 to 21.7M / 32.6M. On the plan's open questions: (2) close L7 in
+  the next brief, build L8 after the smoke run; (3) the bench TL starts every paid launch itself; (4) one Claude Code
+  version pinned at the v2.7 tag, kept to the main run's end, the isolation check run once on it with the positive
+  control; (5) ICAE-Bench's licence goes to the CEO before L8 is built, not now.
 
 ## Brief `atrio-20261217-9` (closed)
 
