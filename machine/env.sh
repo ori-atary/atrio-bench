@@ -105,7 +105,7 @@ add leak-counts "$([ $leaks = 0 ] && echo PASS || echo FAIL)" - \
 cnt() { cut -f2 "$OUT" | grep -cx "$1"; }
 expected=$(grep -c $'\tFAIL\t-\tEXPECTED ' "$OUT"); fails=$(($(cnt FAIL) - expected)); changes=$(cut -f3 "$OUT" | grep -cx changed)
 {
-  echo "# machine/env.sh$([ $MODE = check ] && echo ' --check'), $(date -u +%Y-%m-%dT%H:%M:%SZ), repo commit $(git rev-parse --short HEAD)$(! git status --porcelain -- machine | grep -qv '^?? machine/results/' || echo ' (machine/ modified)')"
+  echo "# machine/env.sh$([ $MODE = check ] && echo ' --check'), $(date -u +%Y-%m-%dT%H:%M:%SZ), repo commit $(git rev-parse --short HEAD)$(! grep -qv '^?? machine/results/' < <(git status --porcelain -- machine) || echo ' (machine/ modified)')"
   printf 'check\tstatus\tchange\tevidence\n'
   cat "$OUT"
   echo "PASS $(cnt PASS), FAIL $(cnt FAIL) (of which EXPECTED, recorded residual risks: $expected), WAITS $(cnt WAITS), SKIP $(cnt SKIP); changed $changes"
