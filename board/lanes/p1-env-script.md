@@ -142,3 +142,9 @@ with evidence 15 x 100k = 1.5M; plan review 0.7M; fresh review 2.2M; 2 fixes x 1
 **README.** In the same branch, `README.md` "What is here today" (L14-15: "It has not been reviewed yet. A review is
 under way") becomes: the survey was reviewed claim by claim, and its record is `board/reviews/b0-duet-survey.md`.
 The paragraph at L23-24 ("which is why it is being reviewed now") is updated to match.
+
+## Log (continued)
+
+- 2026-12-18: plan reviewed, FAIL on one blocking finding (Ubuntu pins not held), eight minors:
+  `board/reviews/p1-env-script-plan.md`. The TL's disposition there; the build carries every finding. ICAE-Bench's
+  data is not fetched in P1, accepted by the TL on the record (see the review's finding 6).
