@@ -1,0 +1,16 @@
+{
+ "chain_id": {"OPEN": "one per task, named when the smoke run's tasks are chosen"},
+ "dataset_file": {"OPEN": "the rows of the chosen split, fetched by the environment script"},
+ "split": {"OPEN": "which split is canonical"},
+ "continuous_id": {"OPEN": "the task id, chosen with the smoke run's tasks"},
+ "arm": "plain",
+ "arm_kind": "single",
+ "mode": "sequential",
+ "model": {"OPEN": "the one model tier for every seat, sub-agent and arm"},
+ "permission_mode": {"OPEN": "not fixed by the design"},
+ "container_user": {"OPEN": "a non-root user in the task image"},
+ "step_wall_clock_limit_s": {"OPEN": "the wall-clock limit"},
+ "smoke_run": true,
+ "token_safety_stop": null,
+ "max_budget_usd": {"OPEN": "the print-mode spend backstop"}
+}
