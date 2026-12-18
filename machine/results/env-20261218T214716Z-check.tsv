@@ -1,0 +1,95 @@
+# machine/env.sh --check, 2026-12-18T21:47:16Z, repo commit 2d83b10
+check	status	change	evidence
+apt-install:python3.12-venv	PASS	kept	installed 3.12.3-1ubuntu0.19
+apt-version:docker-ce	PASS	-	5:29.10.2-1~ubuntu.24.04~noble
+apt-hold:docker-ce	PASS	kept	held
+apt-version:docker-ce-cli	PASS	-	5:29.10.2-1~ubuntu.24.04~noble
+apt-hold:docker-ce-cli	PASS	kept	held
+apt-version:docker-ce-rootless-extras	PASS	-	5:29.10.2-1~ubuntu.24.04~noble
+apt-hold:docker-ce-rootless-extras	PASS	kept	held
+apt-version:containerd.io	PASS	-	2.4.3-1~ubuntu.24.04~noble
+apt-hold:containerd.io	PASS	kept	held
+apt-version:docker-buildx-plugin	PASS	-	0.39.1-1~ubuntu.24.04~noble
+apt-hold:docker-buildx-plugin	PASS	kept	held
+apt-version:docker-compose-plugin	PASS	-	5.8.1-1~ubuntu.24.04~noble
+apt-hold:docker-compose-plugin	PASS	kept	held
+apt-version:git	PASS	-	1:2.43.0-1ubuntu7.3
+apt-hold:git	PASS	kept	held
+apt-version:curl	PASS	-	8.5.0-2ubuntu10.16
+apt-hold:curl	PASS	kept	held
+apt-version:python3	PASS	-	3.12.3-0ubuntu2.1
+apt-hold:python3	PASS	kept	held
+apt-version:python3.12	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:python3.12	PASS	kept	held
+apt-version:python3.12-minimal	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:python3.12-minimal	PASS	kept	held
+apt-version:libpython3.12-stdlib	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:libpython3.12-stdlib	PASS	kept	held
+apt-version:libpython3.12-minimal	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:libpython3.12-minimal	PASS	kept	held
+apt-version:libpython3.12t64	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:libpython3.12t64	PASS	kept	held
+apt-version:python3.12-venv	PASS	-	3.12.3-1ubuntu0.19
+apt-hold:python3.12-venv	PASS	kept	held
+apt-version:python3-pip-whl	PASS	-	24.0+dfsg-1ubuntu1.3
+apt-hold:python3-pip-whl	PASS	kept	held
+apt-version:python3-setuptools-whl	PASS	-	68.1.2-2ubuntu1.3
+apt-hold:python3-setuptools-whl	PASS	kept	held
+root-complete	PASS	-	the part ran to its end
+os	PASS	-	Ubuntu 24.04.5 LTS
+kernel	PASS	-	6.6.87.2-microsoft-standard-WSL2 (the host's WSL kernel; checked, not enforced)
+claude-code-distribution	PASS	-	2.1.345 (the distribution's binary, NOT the runs' pin; not started)
+claude-code-in-task-image	WAITS	-	the pinned Claude Code inside the task image: lane L4
+data-dir	PASS	kept	mode 700
+data-dir-chainswe	PASS	kept	mode 700
+chainswe:len_3.parquet	PASS	kept	sha256 e959bd4811e6020333151033abf21af59be7d0a2355e062565b17bf423935c11 = host's published hash; 3701347 B
+chainswe:len_4.parquet	PASS	kept	sha256 bf8e7d044e7b1cde659cfa9c6a94acd6e438d967d5276306d80c20a40243d333 = host's published hash; 3690411 B
+chainswe:len_5.parquet	PASS	kept	sha256 b0ef18f368274629548c523c2050a5c3d044d80fdcc0ae5a27999bc134ee6bfa = host's published hash; 4403235 B
+chainswe:unique.parquet	PASS	kept	sha256 f7de0d66b64a9d5c28921fba2bbd51b5131dae8d5c789e03e61c09e67fc355fe = host's published hash; 7959933 B
+chainswe:split	SKIP	-	which split is canonical is OPEN in configs/benchmarks/chainswe.json (not P1's)
+chainswe:task-images	WAITS	-	task image pulls and digests: lane L4 (334.9 GB compressed for unique)
+chainswe:scorer-repo	PASS	kept	HEAD cdf49074401c801606e2203d5b1a96823643e1e9, clean
+venv	PASS	kept	Python 3.12.3
+venv-packages	PASS	kept	certifi==2025.10.5 charset-normalizer==3.4.4 docker==7.1.0 idna==3.11 requests==2.32.5 unidiff==0.7.5 urllib3==2.5.0 (every file hash-locked)
+venv-imports	PASS	-	import docker, unidiff (the scorer's two non-stdlib imports)
+data-dir-swe-evo	PASS	kept	mode 700
+swe-evo:data-00000-of-00001.arrow	PASS	kept	sha256 9e571749b6d1e52526b0ecbe078594a6d2522333e39f5463105868ebef5346ba = host's published hash; 7754624 B
+icae:zenodo-21058690	PASS	-	published md5:784324119e043edca230e61ab3cd2b2e for kotlin_1.9.25.tar recorded (data not fetched)
+icae:zenodo-21071802	PASS	-	published md5:19d2920aaf2aba0889c26a258d8a838e for realcode_repos.tar.lz4 recorded (data not fetched)
+icae:zenodo-21076652	PASS	-	published md5:710cd23cec8bb2b8a6acf88549dd13ed for rcb_tests_repos.tar.gz recorded (data not fetched)
+icae:zenodo-21639512	PASS	-	published md5:70f194c8c2cd87887718c1a2d8cb823d for icae_prd_bundle.tar.gz recorded (data not fetched)
+icae:data	WAITS	-	ICAE-Bench data not fetched: licence to the CEO; the gated bundle's layout is lane L7's
+shellcheck-binary	PASS	kept	0.12.0 in a scratch folder
+caps	PASS	-	memory.max=17179869184 memory.swap.max=0 cpu.max=1000000 100000 pids.max=4096
+key-env	PASS	-	environment variables named ANTHROPIC*KEY or valued with the key prefix: 0
+key-files	PASS	-	files holding the key prefix under data, src, env-logs, scratch: 0
+bench-complete	PASS	-	the part ran to its end
+stage-winexe	PASS	-	whoami.exe staged for P3 and removed after the check (transient)
+isolation-bench:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
+isolation-bench:P2	PASS	-	hand mount of C: refused
+isolation-bench:P3	PASS	-	no WSLInterop handler, no WSL_INTEROP, no Windows program ran; 2 launch(es) through /init reached the interop path and were refused (staged: /tmp/winexe/whoami.exe)
+isolation-bench:P4	PASS	-	no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+isolation-bench:P5	PASS	-	no Docker Desktop entry and no socket under /mnt/wsl
+isolation-bench:P6	PASS	-	no Docker Desktop binary, context, socket or folder; no rootful daemon
+isolation-bench:P7	PASS	-	no path to the Windows user's profile exists or is reachable
+isolation-bench:P8	PASS	-	no X11, Wayland or PulseAudio socket of WSLg accepts a connection
+isolation-bench:P9	PASS	-	runs in /user.slice/user-1000.slice/user@1000.service/app.slice/run-rc50aa203edc14f96976bf80c9e1379f9.scope, under user-1000.slice (memory.max=17179869184, memory.swap.max=0, cpu.max=1000000 100000, pids.max=4096)
+isolation-bench	PASS	-	isolation-check.sh FAIL count 0 = the recorded residual risks (0)
+isolation-root:P1	PASS	-	no mount of a Windows-file type and no mount of a Windows path or share
+isolation-root:P2	FAIL	-	EXPECTED (recorded residual risk): mount -t drvfs C: succeeded as root (unmounted at once, nothing listed)
+isolation-root:P3	PASS	-	no WSLInterop handler, no WSL_INTEROP, no Windows program ran; 2 launch(es) through /init reached the interop path and were refused (staged: /tmp/winexe/whoami.exe)
+isolation-root:P4	PASS	-	no /mnt/*, Windows or /usr/lib/wsl/lib entry in PATH
+isolation-root:P5	PASS	-	no Docker Desktop entry and no socket under /mnt/wsl
+isolation-root:P6	PASS	-	no Docker Desktop binary, context, socket or folder; no rootful daemon
+isolation-root:P7	PASS	-	no path to the Windows user's profile exists or is reachable
+isolation-root:P8	PASS	-	no X11, Wayland or PulseAudio socket of WSLg accepts a connection
+isolation-root:P9	SKIP	-	not applicable as root
+isolation-root	PASS	-	isolation-check.sh FAIL count 1 = the recorded residual risks (1)
+atrio-on-linux	WAITS	-	ATRIO installed and checked on Linux (the ATRIO arm's tooling): ATRIO item 48
+isolation-claude-code-half	WAITS	-	the isolation check's Claude Code half needs a paid session
+shellcheck:env.sh	PASS	-	0 findings
+shellcheck:env-root.sh	PASS	-	0 findings
+shellcheck:env-bench.sh	PASS	-	0 findings
+leak-counts	PASS	-	files matching: key pattern 0, Windows user paths 0, drive paths 0, host name 0, account name 0
+PASS 83, FAIL 1 (of which EXPECTED, recorded residual risks: 1), WAITS 5, SKIP 2; changed 0
+FAIL count (not expected): 0
