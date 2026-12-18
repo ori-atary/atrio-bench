@@ -4,7 +4,7 @@ Brief `atrio-20261218-5` (the benchmark's preparation, ready at the v2.7 tag), i
 (`board/briefs/atrio-20261218-5.md`). The previous brief, `atrio-20261217-9`, is closed (below). This file is the bench
 TL's board. After a compaction, the TL re-reads the brief and this file before it acts.
 
-## Now (2026-12-18): part 2's granted lanes merged; P1 waits for the CEO
+## Now (2026-12-18, late): P1 open on the CEO's raise
 
 - Part 1, the priced plan, is `board/plans/next-brief.md` (accepted by the CTO, `cto/2`). Part 1 measured 3.07M
   against 2M / 3M.
@@ -13,8 +13,7 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
   `board/reviews/p3-chainswe-runbook.md`.
 - Part 2 so far measured 10.4M against 5.5M central (about 1.9x, past the 1.5x stop line; reported to the CTO):
   workers 2.7M (P2) and 1.8M (runbook), reviews 1.1M and 1.4M, fixes 0.4M and 0.6M, the TL's window 2.45M.
-- Waiting: P1, the environment script, on the CEO's word on raising part 2 to 21.7M / 32.6M. No lane, branch or
-  worktree is open.
+- P1, the environment script, is open (`cto/4`), in a fresh TL window: `board/lanes/p1-env-script.md`.
 
 ## The CTO's decisions in brief `atrio-20261218-5`
 
@@ -28,6 +27,8 @@ TL's board. After a compaction, the TL re-reads the brief and this file before i
 - `cto/3`: P2 and ChainSWE's runbook accepted; 10.4M noted as inside part 2's 12M. `max_budget_usd` stays open: the
   loaders refusing it unset is the guard, and each run's cap is set in the brief that grants that run. If the CEO
   opens P1, it starts in a fresh window (this window runs no gauge, so no in-place hand-over).
+- `cto/4`: the CEO raised part 2 to 21.7M central, 32.6M ceiling. P1 opens at 10.9M / 16.4M. Done when the script
+  runs clean with its evidence in a lane file, merged on review, and README's stale line is fixed.
 
 ## Brief `atrio-20261217-9` (closed)
 
