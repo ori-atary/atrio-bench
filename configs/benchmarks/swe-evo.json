@@ -1,0 +1,24 @@
+{
+ "benchmark": "swe-evo",
+ "role": "secondary",
+ "paper": "arXiv 2512.18470",
+ "code": "SWE-EVO/SWE-EVO",
+ "dataset": "Fsoft-AIC/SWE-EVO",
+ "dataset_split": "test",
+ "task": "one instance: one release jump in one repository, not a chain",
+ "scoring": "through an adapter to the benchmark's own scorer, which reads one patch per instance",
+ "outcome": "resolved means every listed test passes; the fix rate drops to zero when any passing test breaks",
+ "adapter": {"OPEN": "not built; see configs/README.md"},
+ "code_commit": {"OPEN": "to be pinned when the adapter is built; see configs/README.md"},
+ "dataset_revision": {"OPEN": "to be pinned when the adapter is built; see configs/README.md"},
+ "sources": {
+  "role": "decision 3; the CTO's answer P3 (board/proposals/b0-design-proposals.md)",
+  "paper": "consult atrio-20261217-2, part 2",
+  "code": "consult atrio-20261217-2, part 2; research/swe-evo.md",
+  "dataset": "research/swe-evo.md, Where it is",
+  "dataset_split": "research/swe-evo.md, Where it is",
+  "task": "consult atrio-20261217-2, part 2; the CTO's answer P3",
+  "scoring": "the CTO's answer P3; research/swe-evo.md, Does it take an outside agent",
+  "outcome": "consult atrio-20261217-2, part 2"
+ }
+}

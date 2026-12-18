@@ -1,0 +1,28 @@
+{
+ "arm": "standardized",
+ "arm_kind": "single",
+ "what": "Plain Claude Code with one CLAUDE.md that carries the standard's working rules, in one window, with no roles and no review agent.",
+ "claude_md": {
+  "rules": [
+   "plan before building",
+   "test before committing",
+   "read one's own diff",
+   "ask when a decision is not one's own"
+  ],
+  "text": {"OPEN": "the file itself is written in part 2's lane P4; see configs/README.md"}
+ },
+ "roles": null,
+ "fixed_for_every_arm": [
+  "one model tier for every seat, every sub-agent and every arm",
+  "the same task text, the same channel to ask and the same answers",
+  "no tight token cap inside a run; a safety stop set far above measured normal use after the smoke run",
+  "the run stops at the first of: the task accepted, the safety stop, a wall-clock limit",
+  "Linux runs in containers on a Windows 11 host, reported as Linux"
+ ],
+ "sources": {
+  "arm": "consult atrio-20261217-2, part 1; decision 1",
+  "arm_kind": "consult atrio-20261217-2, part 4, Outcome: a single arm is scored on what it committed",
+  "claude_md.rules": "consult atrio-20261217-2, part 1, The third arm belongs in the design",
+  "fixed_for_every_arm": "consult atrio-20261217-2, parts 1, 3 and 7, and its Forward lines; decisions 2 and 4"
+ }
+}
