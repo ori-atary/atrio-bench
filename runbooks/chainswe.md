@@ -23,9 +23,9 @@ been run (`board/lanes/d2-chainswe.md`, "What is NOT proven"). The driver is uni
 |---|---|---|
 | The Linux machine: a WSL2 distribution (Ubuntu 24.04) on a Windows 11 host, cut off from the Windows side; a user `bench` with no sudo; rootless Docker; a capped slice for `bench`; Claude Code at one pinned version, no auto-update | **Exists**, rebuilt by the scripts in `machine/`, in the order `machine/README.md` gives ("Rebuild") | `machine/README.md` |
 | The isolation check (`machine/isolation-check.sh`, probes P1 to P9; its exit code is the number of FAILs) | **Passed**, both halves: the OS half and the Claude Code half | `board/lanes/a2-isolation-full.md` |
-| The pinned Claude Code version | 2.1.345 today (`machine/05-cc-cli.sh`). It changes at the v2.7 tag: see section 8 | `board/plans/next-brief.md`, open question 4 |
+| The pinned Claude Code version | 2.1.345 today (`machine/05-cc-cli.sh`). One version is pinned at the v2.7 tag (it may differ from 2.1.345); see section 8 | The CTO's decision on open question 4 of `board/plans/next-brief.md` (`board/state/tl.md`, "The CTO's decisions in brief `atrio-20261218-5`", `cto/2`) |
 | The log clean-up (`machine/08-clear-host-from-logs.sh`) | **Not yet run** | `machine/README.md`; `board/reports/final-report.md` |
-| The environment script: one re-runnable script that pins tools and versions, fetches and checks each benchmark's data, and runs the isolation check's OS half | **Not built.** It is lane P1 of brief `atrio-20261218-5`, part 2 | `board/plans/next-brief.md`, section 5 |
+| The environment script: one re-runnable script that pins tools and versions, fetches and checks each benchmark's data, and runs the isolation check's OS half | **Not built.** It is lane P1 of brief `atrio-20261218-5`, part 2, and is not yet granted: it waits for the CEO's word on raising part 2 | `board/plans/next-brief.md`, section 5; `board/state/tl.md`, `cto/2` |
 | The driver (`driver/`) and ChainSWE's adapter (`driver/benchmarks/chainswe.py`) | **Merged, tested on fakes only** (100 unit tests). Python 3.12 or later, standard library only | `driver/README.md`; `board/reports/final-report.md` |
 | The configurations (`configs/`) | **Being written** in parallel (lane P2) | `board/plans/next-brief.md`, section 5 |
 | The scripted CEO's user agent; the third arm's `CLAUDE.md` | **Not built** (lane P4 of part 2, or the next brief) | `board/plans/next-brief.md`, sections 2 and 5 |
@@ -74,24 +74,34 @@ The configurations live in `configs/`, written in parallel with this runbook (la
 first. It holds:
 - one file per arm, `configs/arms/<arm>.json`;
 - ChainSWE's own, `configs/benchmarks/chainswe.json`;
-- example run configurations.
+- the smoke run's chain templates, `configs/chains/chainswe-smoke-<arm>.json` (one per arm, in the shape of
+  `CHAIN.json`, read by `parse_chain_config`).
+
+The dry run has no file in `configs/`; lane L5 writes it from the plain template.
 
 A configuration holds only the values the accepted design fixes (brief `atrio-20261218-5`, part 2). A run's
 configuration loads through the driver's own parser: `driver/config.py` for a single run, and `parse_chain_config` in
 `driver/benchmarks/chainswe.py` for a ChainSWE chain. A configuration that holds the API key is refused.
 
 **The chain's keys** (`driver/README.md`, "ChainSWE"): `chain_id`, `dataset_file`, `split`, `dataset_revision`,
-`continuous_id`, `arm`, `arm_kind` (`single` for both single arms, `atrio` for ATRIO), `model`, `permission_mode`,
-`container_user` (never root), `step_wall_clock_limit_s`, `token_safety_stop` and `max_budget_usd` (both for the
-whole chain), and optional keys. The driver refuses an unset `token_safety_stop` unless `smoke_run` is true.
+`continuous_id`, `arm`, `arm_kind` (`single` for both single arms, `atrio` for ATRIO), `mode` (default and only built
+value `sequential`), `model`, `permission_mode`, `container_user` (never root), `step_wall_clock_limit_s`,
+`token_safety_stop` and `max_budget_usd` (both for the whole chain), and optional keys. The driver refuses an unset
+`token_safety_stop` unless `smoke_run` is true. Every `{"OPEN": ...}` value must be replaced before a run: both
+loaders refuse it (`configs/README.md`).
 
-**Values the configurations cannot hold yet** (each **OPEN**; `method/preregistration-draft.md`, "Values still open"):
+**Values the configurations cannot hold yet** (each **OPEN**; `method/preregistration-draft.md`, "Values still open";
+the rows for `permission_mode`, `container_user` and `max_budget_usd` are from `configs/README.md`). The full list,
+with each field, is `configs/README.md`, "Values left open".
 
 | Value | Who sets it | When |
 |---|---|---|
 | The model tier, one for every seat and every arm | No source names the setter | Before the first run; the dry run uses the cheapest tier (`board/plans/next-brief.md`, L5) |
-| ATRIO's frozen release tag | Named at the smoke run (decision 6) | Smoke run preparation (L9); unchanged until the main run ends |
-| Claude Code's frozen version | The CTO's decision on open question 4: one version pinned at the v2.7 tag | Lane L2 of the next brief |
+| The permission mode (`permission_mode`) | Not named; the design fixes only that permissions come from settings, never from a prompt; the plan's L9 | Before the first run; gate 2 |
+| The agent's container user, never root (`container_user`) | Not named; inferred to fall under the plan's L9 ("each arm's frozen configuration") | Before the first run |
+| The print-mode spend backstop (`max_budget_usd`) | Not named; the design calls it "only a backstop, reported in tokens" and gives no value | Not stated in the sources. Both loaders require a positive value before any run (`configs/README.md`, "What the driver's configuration cannot yet say") |
+| ATRIO's frozen release tag | Not named in the sources; decision 6 fixes the rule (the first tag that runs on Linux and holds v2.7) | Smoke run preparation (L9); unchanged until the main run ends |
+| Claude Code's frozen version | The CTO's decision on open question 4 (`board/state/tl.md`, "The CTO's decisions in brief `atrio-20261218-5`", `cto/2`): one version pinned at the v2.7 tag | Lane L2 of the next brief |
 | The token safety stop | No source names the setter | Set far above measured normal use, after the smoke run (consult, "Forward lines") |
 | The wall-clock limit per run | No source names value or setter | Not stated; the dry run uses the runner's 1800 s per step |
 | The task ids | No source names the setter | Before the first run; the smoke run's 3 tasks in L9 |
@@ -117,7 +127,7 @@ python3 -m driver chainswe run --config CHAIN.json --runs-dir runs --key-env NAM
 4. **Who starts a paid launch.** A guard on the machine lets only the bench TL start Claude Code, and only with a
    spend backstop (`board/lanes/a2-isolation-full.md`, "Half 2"). Whether that guard also catches the driver's
    launches inside containers is not checked. So, under the CTO's decision on open question 3 of
-   `board/plans/next-brief.md`: **the bench TL starts each paid launch itself**, with `--max-budget-usd` set; workers
+   `board/plans/next-brief.md` (`board/state/tl.md`, "The CTO's decisions in brief `atrio-20261218-5`", `cto/2`): **the bench TL starts each paid launch itself**, with `--max-budget-usd` set; workers
    prepare the configuration and read the records, and never start a session.
 
 ## 5. How a run stops
@@ -158,6 +168,10 @@ not from any benchmark task, and the smoke run replaces them (consult, part 6).
   `step_end` for each step, and `session_files_removed` after; each step's `model_patch` equals the diff between its
   refs in the chain's `repo.bundle`; `predictions.jsonl` scores; `summary.json` holds the score; the run folder holds
   no key and no machine path. If the plain arm asks a question, the scripted CEO's user agent is checked too (L5).
+  If the plain arm asks a question before the scripted CEO's user agent exists, the step's stop is recorded as it
+  falls, and the agent's check waits for lane P4 or the next brief. With no user agent, nothing reads a question: a
+  session that ends with a clean result is the step's end, recorded as `session_end`, and the chain goes on to the
+  next bug (`driver/run.py`, `NoContinuation`; read from the code, not run).
 - **The CEO:** the start is his grant of the next benchmark brief, at the v2.7 tag (brief `atrio-20261218-5`,
   "Decisions for the CEO"). No go of his own: the dry run is inside that brief.
 
@@ -165,9 +179,9 @@ not from any benchmark task, and the smoke run replaces them (consult, part 6).
 
 - **Size:** 3 tasks, one run on each arm (consult, part 6).
 - **Cap:** **GUESS** about 110M central, 165M buffered (1.5 times), by the design's per-task guesses (consult,
-  part 6). The token safety stop may be left unset here only: the driver allows it on the smoke run alone, and it
-  is set from this run's measured cost. The smoke run's preparation (L9) also lists "the safety-stop values"; which
-  of the two holds is **OPEN**, for the CTO at the gate-2 request.
+  part 6). The smoke templates leave the token safety stop unset (`token_safety_stop: null`, `smoke_run: true`;
+  `configs/chains/`): the driver allows it on the smoke run alone, and it is set from this run's measured cost. L9's
+  "safety-stop values" are for the runs after it.
 - **Prepared first (L9):** the 3 tasks chosen and recorded; each arm's frozen configuration; the v2.7 tag named for
   the run; a short live check of the third arm on a toy task; the gate-2 request to the CEO.
 - **Stop rule:** per run, section 5. For the whole smoke run, no source fixes a stop beyond the CEO's grant.
@@ -203,14 +217,15 @@ not from any benchmark task, and the smoke run replaces them (consult, part 6).
 
 On the benchmark's machine, after the chain has stopped (`driver/README.md`, "ChainSWE"; `driver/__main__.py`):
 
-1. Print the scorer's command, for a new output file:
+1. Print the scorer's argument list, for a new output file:
    ```
    python3 -m driver chainswe score-command --chain-dir runs/<chain_id> --harness-dir SWE-EDIT --python PY \
        --output NEW_RESULTS.jsonl --audit-dir AUDIT
    ```
-   It runs ChainSWE's own `evaluate.py --mode sequential --test-timeout 900 --workers 1` on this chain. It needs
-   Docker, the `docker` Python package and the image.
-2. Run that command.
+   It prints the scorer's argument list as JSON (`driver/__main__.py`); the list runs ChainSWE's own
+   `evaluate.py --mode sequential --test-timeout 900 --workers 1` on this chain. It needs Docker, the `docker` Python
+   package and the image.
+2. Run that list as-is, in the SWE-Edit checkout, with no shell quoting.
 3. Read the rows back into the chain's record:
    ```
    python3 -m driver chainswe read-scores --chain-dir runs/<chain_id> --output NEW_RESULTS.jsonl
@@ -232,7 +247,7 @@ single arm. The scorer runs each earlier bug's tests again after every step and 
 
 ## 8. What waits
 
-Nothing is scored until every item below is done.
+No run is scored until items 1 to 4 and 6 are done; item 5 holds back only the ATRIO arm.
 
 1. **D2's minors N2, N3 and N4, before any run is scored** (`board/lanes/d2-chainswe.md`, "Review 2"): a restart
    reruns the image's entrypoint as root (N2); the driver's tools are found through the image's `PATH` (N3); an
@@ -245,12 +260,14 @@ Nothing is scored until every item below is done.
 4. **One Claude Code version, pinned at the v2.7 tag** and kept until the main run ends. The isolation check runs once
    on it, with a positive control for the Windows-side probe, which the last run lacked
    (`board/lanes/a2-isolation-full.md`, "No positive control"). The CTO's decision on open question 4 of
-   `board/plans/next-brief.md`; lane L2. The driver also needs Claude Code v2.1.277 or later for its spend and token
+   `board/plans/next-brief.md` (`board/state/tl.md`, "The CTO's decisions in brief `atrio-20261218-5`", `cto/2`);
+   lane L2. The driver also needs Claude Code v2.1.277 or later for its spend and token
    figures across resumes (`driver/README.md`, "The token sum").
 5. **ATRIO on Linux (backlog item 48), for the ATRIO arm only.** The bench checks install, hooks, gauge, the
    hand-over cycle, resume after a compaction and headless roles in a task container (`board/plans/next-brief.md`,
    section 4), then runs the arm headless (lane L6). The two single arms do not wait for it.
-6. **The environment script** (lane P1) and **the configurations** (lane P2), so that a clean machine is set up and
+6. **The environment script** (lane P1; not yet granted: it waits for the CEO's word on raising part 2,
+   `board/state/tl.md`, `cto/2`) and **the configurations** (lane P2), so that a clean machine is set up and
    checked by one script, and every run loads a reviewed configuration.
 
 **Not built, and not needed for ChainSWE's `sequential` mode:** the modes `sequential-memory` and `interleaved`, and
